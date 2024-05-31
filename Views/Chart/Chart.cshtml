@@ -1,0 +1,63 @@
+﻿@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script language="javascript">
+        $(document).ready(function () {
+            new Chart(document.getElementById("chart"), {
+                type: '@ViewData["Chart"]',
+                data: {
+                    labels: @Json.Serialize(ViewData["Labels"]),
+                    datasets: [{
+                        label: '@ViewData["Legend"]',
+                        data: @Json.Serialize(ViewData["Data"]),
+                        backgroundColor: @Json.Serialize(ViewData["Colors"]),
+                        borderWidth: 1,
+                        borderColor: 'rgba(0, 0, 0, 0.2)',
+                        hoverBorderColor: 'rgba(0, 0, 0, 0.4)',
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    legend: {
+                        display: @ViewData["ShowLegend"]
+                            },
+                    title: {
+                        display: true,
+                        text: '@ViewData["Title"]',
+                        fontSize: 18,
+                        fontColor: '#333'
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                fontColor: '#666'
+                            }
+                        },
+                        x: {
+                            ticks: {
+                                fontColor: '#666'
+                            }
+                        }
+                    },
+                    plugins: {
+                        labels: {
+                            render: 'value',
+                            fontColor: '#111'
+                        }
+                    }
+                }
+            });
+        });
+    </script>
+}
+
+<div class="container">
+    <div class="card">
+        <div class="card-body">
+            <h2 class="card-title">@ViewData["ChartTitle"]</h2>
+            <canvas id="chart" style="max-width: 100%;"></canvas>
+        </div>
+    </div>
+</div>

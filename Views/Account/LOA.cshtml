@@ -1,0 +1,171 @@
+﻿@model LeaveModel
+
+@{
+    Layout = "_Ticket";
+}
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background-color: #f8f9fa;
+    }
+
+    .container {
+        max-width: 700px;
+        margin: 0 auto;
+        padding: 30px;
+        background-color: #fff;
+        border-radius: 10px;
+        box-shadow: 0px 0px 10px rgba(0, 0, 0, 0.1);
+    }
+
+        .container h2 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #333;
+        }
+
+    .form-floating {
+        position: relative;
+        margin-bottom: 20px;
+    }
+
+        .form-floating input,
+        .form-floating textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            background-color: #f8f8f8;
+            font-size: 14px;
+        }
+
+        .form-floating label {
+            position: absolute;
+            top: 50%;
+            left: 10px;
+            transform: translateY(-50%);
+            font-size: 12px;
+            color: #999;
+            pointer-events: none;
+            transition: transform 0.2s, font-size 0.2s;
+        }
+
+        .form-floating input:focus + label,
+        .form-floating textarea:focus + label,
+        .form-floating input:not(:placeholder-shown) + label,
+        .form-floating textarea:not(:placeholder-shown) + label {
+            transform: translateY(-75%) scale(0.85);
+            font-size: 10px;
+        }
+
+    .text-danger {
+        color: #dc3545;
+        font-size: 14px;
+        margin-top: 5px;
+    }
+
+    .btn-primary {
+        background-color: #007bff;
+        border: none;
+        border-radius: 5px;
+        padding: 10px 20px;
+        color: #fff;
+        font-size: 16px;
+        cursor: pointer;
+        transition: background-color 0.3s;
+        width: 100%;
+    }
+
+        .btn-primary:hover {
+            background-color: #0056b3;
+        }
+
+    .alert {
+        margin-top: 15px;
+    }
+</style>
+<script>
+    //remove placeholder
+    function handlePlaceholder(input, placeholder) {
+        if (input.value.trim() !== "") {
+            placeholder.style.display = "none";
+        } else {
+            placeholder.style.display = "block";
+        }
+    }
+</script>
+<div class="container">
+
+    <div class="my-3">
+        <h2 class="text-center">Application for Leave</h2>
+    </div>
+
+    @{
+        TempData.Keep("USERID");
+    }
+
+    @if (TempData["Message"] != null)
+    {
+        <div class="alert alert-@TempData["MsgType"]">
+            @TempData["Message"]
+        </div>
+    }
+
+    <form method="post"
+          asp-controller="Account"
+          asp-action="LOA"
+          enctype="multipart/form-data">
+        <div class="col-md-8 offset-md-2 mb-3 form-floating">
+            <input type="text" asp-for="StaffId" class="form-control"
+                   placeholder=" " value="@TempData["USERID"]" readonly />
+            <label asp-for="StaffId">Enter your ID</label>
+            <span asp-validation-for="StaffId" class="text-danger"></span>
+        </div>
+
+        <div class="col-md-8 offset-md-2 mb-3 form-floating">
+            <textarea asp-for="Reason" class="form-control"
+                      placeholder=" " oninput="handlePlaceholder(this, document.querySelector('#reasonLabel'))"></textarea>
+            <label id="reasonLabel" asp-for="Reason">Reason for Leave</label>
+            <span asp-validation-for="Reason" class="text-danger"></span>
+        </div>
+
+        <div class="col-md-8 offset-md-2 mb-3 form-floating">
+            <input asp-for="LeaveStartDate" class="form-control" type="date"
+                   oninput="handlePlaceholder(this, document.querySelector('#leaveStartDateLabel'))" />
+            <label id="leaveStartDateLabel" asp-for="LeaveStartDate">Start Date</label>
+            <span asp-validation-for="LeaveStartDate" class="text-danger"></span>
+        </div>
+
+        <div class="col-md-8 offset-md-2 mb-3 form-floating">
+            <input asp-for="LeaveEndDate" class="form-control" type="date"
+                   oninput="handlePlaceholder(this, document.querySelector('#leaveEndDateLabel'))" />
+            <label id="leaveEndDateLabel" asp-for="LeaveEndDate">End Date</label>
+            <span asp-validation-for="LeaveEndDate" class="text-danger"></span>
+        </div>
+
+        <div class="form-group row">
+            <div class="col-6 offset-md-2">
+                <input type="submit" value="Save" class="btn btn-primary" />
+            </div>
+        </div>
+
+        @if (ViewData["Message"] != null)
+        {
+            <div class="form-group row">
+                <div class="col-8 offset-md-2">
+                    <div class="alert alert-@ViewData["MsgType"]">
+                        <b>Message: </b>@ViewData["Message"]<br />
+                        @if (!String.IsNullOrEmpty(ViewData["ExecSQL"]?.ToString()))
+                        {
+                            <b>SQL: </b>
+
+                            @ViewData["ExecSQL"]?.ToString()
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+    </form>
+</div>

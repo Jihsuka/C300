@@ -1,0 +1,135 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <title>IT Helpdesk System</title>
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/css/bootstrap.min.css">
+    <style>
+        .table-container {
+            max-height: 400px;
+            overflow-y: auto;
+            margin: 0 auto;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 100%;
+            border: 1px solid #ddd;
+        }
+
+        th, td {
+            padding: 8px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+            border-right: 1px solid #ddd; /* Add this line */
+        }
+
+            th:last-child, td:last-child {
+                border-right: none; /* Remove the right border for the last column */
+            }
+
+        th {
+            background-color: #f2f2f2;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation Bar -->
+    <nav class="navbar navbar-expand-lg navbar-light bg-light">
+        <a class="navbar-brand" href="#">IT Helpdesk System</a>
+        <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav ml-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="Calender">Update Leave</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="/Ticket/ViewTicket">View Tickets</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="LogTicket">Log Ticket</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" href="/Faq/faq">FAQ</a>
+                </li>
+                <li class="nav-item">
+                    <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#logoutModal">Logout</button>
+                </li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Page Content -->
+    <div class="container">
+        <h1>Welcome to the IT Helpdesk System</h1>
+        <p>Explore the features of our helpdesk system:</p>
+        <ul>
+            <li>Log a ticket to report technical issues or seek assistance.</li>
+            <li>Visit the FAQ page to find answers to commonly asked questions.</li>
+            <li>Use the logout button to securely sign out of the system.</li>
+        </ul>
+
+        <!-- Table Container -->
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Ticket ID</th>
+                        <th>Title</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Add your ticket rows here dynamically -->
+                    <tr>
+                        <td>1</td>
+                        <td>Sample Ticket 1</td>
+                        <td>Open</td>
+                    </tr>
+                    <tr>
+                        <td>2</td>
+                        <td>Sample Ticket 2</td>
+                        <td>Closed</td>
+                    </tr>
+                    <tr>
+                        <td>3</td>
+                        <td>Sample Ticket 3</td>
+                        <td>In Progress</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Logout Modal -->
+    <div class="modal fade" id="logoutModal" tabindex="-1" role="dialog" aria-labelledby="logoutModalLabel" aria-hidden="true">
+        <div class="modal-dialog" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="logoutModalLabel">Logout</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to logout?</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" data-dismiss="modal" onclick="redirectToLoginPage()">Logout</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Include the full version of jQuery instead of the slim version -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.0.0/dist/js/bootstrap.min.js"></script>
+
+    <script>
+        function redirectToLoginPage() {
+            window.location.href = "/Account/Login"; // Replace with the actual URL of the page you want to redirect to
+        }
+    </script>
+</body>
+</html>

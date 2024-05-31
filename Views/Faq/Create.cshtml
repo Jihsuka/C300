@@ -1,0 +1,48 @@
+@model Faqmodel
+
+@{
+    Layout = "_Ticket";
+}
+
+<div class="container my-5">
+    @if (TempData["Message"] != null)
+    {
+        <div class="alert alert-@TempData["MsgType"]">
+            @TempData["Message"]
+        </div>
+    }
+
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h2>Create FAQ</h2>
+                </div>
+                <div class="card-body">
+                    <form method="post"
+                          asp-controller="Faq"
+                          asp-action="Create"
+                          enctype="multipart/form-data">
+
+                        <div class="mb-3">
+                            <label for="FaqTitle" class="form-label">Title</label>
+                            <input type="text" asp-for="FaqTitle" class="form-control" id="FaqTitle" placeholder="Enter FAQ Title" required>
+                            <span asp-validation-for="FaqTitle" class="text-danger"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="FaqAnswer" class="form-label">Answer</label>
+                            <textarea asp-for="FaqAnswer" class="form-control" id="FaqAnswer" rows="5" placeholder="Enter FAQ Answer" required></textarea>
+                            <span asp-validation-for="FaqAnswer" class="text-danger"></span>
+                        </div>
+
+                        <div class="mb-3 text-center">
+                            <button type="submit" class="btn btn-primary">Save</button>
+                        </div>
+
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

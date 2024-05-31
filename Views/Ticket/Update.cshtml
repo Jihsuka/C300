@@ -1,0 +1,88 @@
+@model TicketModel
+
+@{
+    Layout = "_Ticket";
+}
+
+<div class="container">
+    <div class="card">
+        <div class="card-header">
+            <h2>Update Ticket</h2>
+        </div>
+
+        <div class="card-body">
+            @{
+                TempData.Keep("USERID"); // Make sure that the userid passed from AccountController is persistent until the user logs out
+            }
+
+            <form method="post" asp-controller="Ticket" asp-action="Update">
+                <div asp-validation-summary="All" class="text-danger"></div>
+
+                <input asp-for="PID" hidden />
+                <input asp-for="Assigned" hidden />
+
+                <div class="mb-3">
+                    <label for="title" class="form-label">Title</label>
+                    <input type="text" id="title" asp-for="Title" class="form-control" placeholder="Title" readonly />
+                </div>
+
+                <div class="mb-3">
+                    <label for="description" class="form-label">Description</label>
+                    <input type="text" id="description" asp-for="Reason" class="form-control" placeholder="Description" readonly />
+                </div>
+
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <label for="category" class="form-label">Category</label>
+                        <input type="text" id="category" asp-for="Category" class="form-control" placeholder="Category" readonly />
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="threat" class="form-label">Threat Level</label>
+                        <input type="text" id="threat" asp-for="Threat" class="form-control" placeholder="Threat" readonly />
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="condition" class="form-label">Condition</label>
+                    <select id="condition" asp-for="Condition" class="form-control">
+                        <option value="Pending">Pending</option>
+                        <option value="Close">Close</option>
+                        <option value="Resolved">Resolved</option>
+                    </select>
+                    <span asp-validation-for="Condition" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label for="submission" class="form-label">Submission</label>
+                    <input type="text" id="submission" asp-for="Submission" class="form-control" placeholder="User ID" value="@TempData["USERID"]" readonly />
+                    <span asp-validation-for="Submission" class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label for="Solution" class="form-label">Solution for ticket</label>
+                    <input type="text" id="Solution" asp-for="Solution" class="form-control" placeholder="Solution for ticket"/>
+                </div>
+
+
+
+                <div class="mb-3">
+                    <button class="btn btn-primary" type="submit">Update</button>
+                </div>
+
+                @if (ViewData["Message"] != null)
+                {
+                    <div class="alert alert-@ViewData["MsgType"]">
+                        <strong>Message:</strong> @ViewData["Message"]<br />
+                        @if (!String.IsNullOrEmpty(ViewData["ExecSQL"]?.ToString()))
+                        {
+                            <strong>SQL:</strong>
+                            <br />
+                            @ViewData["ExecSQL"]?.ToString()
+                        }
+                    </div>
+                }
+            </form>
+        </div>
+    </div>
+</div>

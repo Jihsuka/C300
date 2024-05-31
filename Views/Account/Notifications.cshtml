@@ -1,0 +1,47 @@
+﻿@model AdHocModel
+
+@{
+    Layout = "_Ticket";
+}
+
+
+
+<div class="container">
+
+    <div class="my-3">
+        <h2>Reset Password</h2>
+    </div>
+
+    <form method="post" asp-controller="Account" asp-action="Notifications">
+
+        <div class="col-md-5 mb-3 form-floating">
+            <input type="text" asp-for="Title" class="form-control"
+                   placeholder="Title" />
+            <label asp-for="Title">Enter title: </label>
+            <span asp-validation-for="Title" class="text-danger"></span>
+        </div>
+
+        <div class="col-md-4 mb-3 form-floating">
+            <textarea asp-for="NotifDesc" class="form-control"
+                      placeholder="NotifDesc"></textarea>
+            <label asp-for="NotifDesc">Enter description: </label>
+            <span asp-validation-for="NotifDesc" class="text-danger"></span>
+        </div>
+
+
+        <div class="col-md-4 mb-3 form-floating">
+            <input asp-for="NotifDate" class="form-control" type="date" />
+            <label asp-for="NotifDate">Target Date: </label>
+            <span asp-validation-for="NotifDate" class="text-danger"></span>
+        </div>
+
+        <div class="mb-3 text-danger">
+            @ViewData["Message"]
+        </div>
+
+        <div class="col-auto mb-3">
+            <button class="btn btn-primary" type="submit">Submit</button>
+        </div>
+    </form>
+
+</div>

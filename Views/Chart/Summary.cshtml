@@ -1,0 +1,91 @@
+﻿@{
+    Layout = "_Ticket";
+}
+
+@section MoreScripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-labels"></script>
+
+    <script language="javascript">
+        $(document).ready(function () {
+            new Chart(document.getElementById("chart"), {
+                type: '@ViewData["Chart"]',
+                data: {
+                    labels: @Json.Serialize(ViewData["Labels"]),
+                    datasets: [{
+                        label: '@ViewData["Legend"]',
+                        data: @Json.Serialize(ViewData["Data"]),
+                        backgroundColor: @Json.Serialize(ViewData["Colors"]),
+                        borderWidth: 1,
+                        borderColor: 'rgba(0, 0, 0, 0.2)',
+                        hoverBorderColor: 'rgba(0, 0, 0, 0.4)',
+                        fill: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        yAxes: [{
+                            display: true,
+                            gridLines: {
+                                display: false
+                            },
+                            ticks: {
+                                beginAtZero: true,
+                                stepSize: 1,
+                                fontColor: '#666'
+                            }
+                        }],
+                        xAxes: [{
+                            display: true,
+                            gridLines: {
+                                display: false
+                            },
+                            ticks: {
+                                fontColor: '#666'
+                            }
+                        }]
+                    },
+                    legend: {
+                        display: @ViewData["ShowLegend"]
+                            },
+                    plugins: {
+                        labels: {
+                            render: 'value',
+                            fontColor: '#111'
+                        }
+                    }
+                }
+            });
+        });
+    </script>
+}
+
+<div class="container">
+
+    <div class="card my-3">
+        <div class="card-body">
+            <h2 class="card-title">@ViewData["Title"]</h2>
+            @if ((string)ViewData["Title"] == "Status")
+            {
+                <form asp-controller="Chart" asp-action="Status" method="post" class="mb-3">
+                    <div class="form-group">
+                        <label for="interval">Select an Option below:</label>
+                        <select id="interval" name="interval" class="form-control" onchange="this.form.submit()" required>
+                            <option value="" selected disabled>--Pick one-</option>
+                            <option value="Default">Default</option>
+                            <option value="Monthly">Monthly</option>
+                            <option value="Quarterly">Quarterly</option>
+                            <option value="Yearly">Yearly</option>
+                        </select>
+                    </div>
+                </form>
+            }
+            <div class="chart-container" style="position: relative; height:300px; width:100%;">
+                <canvas id="chart"></canvas>
+            </div>
+        </div>
+    </div>
+
+</div>

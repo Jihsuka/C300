@@ -1,0 +1,100 @@
+﻿@{
+    Layout = "_Ticket";
+}
+<style>
+    .fa-trash-alt {
+        color: red;
+    }
+</style>
+
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet" /> 
+@section BootstrapTableScripts {
+    <link href="~/lib/datatables/css/jquery.dataTables.min.css" rel="stylesheet" />
+    <script src="~/lib/datatables/js/jquery.dataTables.min.js"></script>
+    <script src="~/lib/datatables/js/dataTables.bootstrap.min.js"></script>
+
+
+    <script>
+        $(document).ready(function () {
+            $('#jsTblPerform').DataTable({
+                scrollY: 285,
+                stateSave: true,
+                paging: true,
+                ordering: true,
+                searching: true,
+                info: true,
+                language: { 
+                    paginate: {
+                        previous: '<i class="fas fa-arrow-left"></i>', 
+                        next: '<i class="fas fa-arrow-right"></i>'     
+                    }
+                },
+                columnDefs: [
+                    {
+                        targets: [2, 3],
+                        className: 'dt-right'
+                    }
+                ]
+            });
+        });
+    </script>
+}
+
+<div class="container">
+    <div class="card mx-auto" style="max-width: 1000px;">
+        <div class="card-header">
+            <h2>All absences</h2>
+        </div>
+        <div class="card-body">
+            @if (TempData["Message"] != null)
+            {
+                <div class="alert alert-@TempData["MsgType"]">
+                    @TempData["Message"]
+                </div>
+            }
+
+            <table class="table table-condensed table-hover" id="jsTblPerform">
+                <thead>
+                    <tr>
+                        <th style="text-align: left">Leave ID</th>
+                        <th style="text-align: center">Start Date</th>
+                        <th style="text-align: center">End Date</th>
+                        <th style="text-align: center">Submitted by</th>
+                        <th style="text-align: center">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (DataRow row in Model)
+                    {
+                        <tr>
+                            <td style="text-align: left;">@row["LeaveID"]</td>
+                            <td style="text-align: center;">@row["LeaveStartDate"]</td>
+                            <td style="text-align: center;">@row["LeaveEndDate"]</td>
+                            <td style="text-align: center;">@row["SubmittedBy"]</td>
+                            @if (User.IsInRole("admin"))
+                            {
+                                <td class="text-center">
+                                    <a asp-controller="Account" asp-action="UpdateLOA" asp-route-id="@row["LeaveID"]">
+                                        <i class="fas fa-edit"></i> 
+                                    </a>
+                                    <a asp-controller="Account" asp-action="DeleteLOA" asp-route-id="@row["LeaveID"]"
+                                       onclick="return confirm('Delete Ticket <@row["Reason"]>')">
+                                        <i class="fas fa-trash-alt"></i> 
+                                    </a>
+                                </td>
+                            }
+                            else if (User.IsInRole("helpdesk"))
+                            {
+                                <td class="text-center">
+                                    <a asp-controller="Account" asp-action="UpdateLOA" asp-route-id="@row["LeaveID"]">
+                                        <i class="fas fa-edit"></i> 
+                                    </a>
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

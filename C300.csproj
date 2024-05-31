@@ -1,0 +1,50 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net6.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<RootNamespace>C300</RootNamespace>
+	</PropertyGroup>
+
+	<ItemGroup>
+	  <None Include="Views\Account\CreateNotif.cshtml" />
+	  <None Include="Views\Account\Forbidden.cshtml" />
+	  <None Include="Views\Account\LOA.cshtml" />
+	  <None Include="Views\Account\ResetPassword.cshtml" />
+	  <None Include="Views\Account\StaffRegister.cshtml" />
+	  <None Include="Views\Account\UpdateLOA.cshtml" />
+	  <None Include="Views\Account\UserLogin.cshtml" />
+	  <None Include="Views\Account\UserRegister.cshtml" />
+	  <None Include="Views\Account\Users.cshtml" />
+	  <None Include="Views\Account\ViewLeave.cshtml" />
+	  <None Include="Views\Chart\Chart.cshtml" />
+	  <None Include="Views\Chart\Summary.cshtml" />
+	  <None Include="Views\Faq\Create.cshtml" />
+	  <None Include="Views\Faq\Edit.cshtml" />
+	  <None Include="Views\Faq\Faq.cshtml" />
+	  <None Include="Views\Faq\FaqDesc.cshtml" />
+	  <None Include="Views\Home\HomePage.cshtml" />
+	  <None Include="Views\Home\Index.cshtml" />
+	  <None Include="Views\Home\Privacy.cshtml" />
+	  <None Include="Views\Shared\Error.cshtml" />
+	  <None Include="Views\Shared\TicketAdminNav.cshtml" />
+	  <None Include="Views\Shared\TicketGuestNav.cshtml" />
+	  <None Include="Views\Shared\TicketHelpdeskNav.cshtml" />
+	  <None Include="Views\Shared\TicketUserNav.cshtml" />
+	  <None Include="Views\Shared\_Layout.cshtml" />
+	  <None Include="Views\Shared\_Ticket.cshtml" />
+	  <None Include="Views\Shared\_ValidationScriptsPartial.cshtml" />
+	  <None Include="Views\Ticket\Create.cshtml" />
+	  <None Include="Views\Ticket\Index.cshtml" />
+	  <None Include="Views\Ticket\Solution.cshtml" />
+	  <None Include="Views\Ticket\Update.cshtml" />
+	  <None Include="Views\Ticket\ViewTicket.cshtml" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<PackageReference Include="System.Data.SqlClient" Version="4.8.5" />
+	</ItemGroup>
+
+
+</Project>

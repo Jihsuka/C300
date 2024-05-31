@@ -1,0 +1,91 @@
+DROP TABLE IF EXISTS Ticket;
+DROP TABLE IF EXISTS FAQ;
+DROP TABLE IF EXISTS Leave;
+DROP TABLE IF EXISTS Adhoc;
+DROP TABLE IF EXISTS ITuser;
+
+CREATE TABLE ITuser (
+  Pid          INT IDENTITY PRIMARY KEY,
+  UserId       VARCHAR(8) NOT NULL,
+  UserPw       VARBINARY(50) NOT NULL,
+  MobileNo     VARCHAR(8) NOT NULL,
+  Email        VARCHAR(50) NOT NULL,
+  UserRole     VARCHAR(10) NOT NULL,
+  School       VARCHAR(3) NOT NULL,
+  LastLogin    DATE,
+  IsAvailable  BIT
+);
+
+SET IDENTITY_INSERT ITuser ON;
+INSERT INTO ITuser (Pid, UserId, UserPw, MobileNo, Email, UserRole, School, LastLogin, IsAvailable) VALUES 
+('1', '22019137', HASHBYTES('SHA1', 'password'), '90018788',   '22019137@myrp.edu.sg',  'user',    'SAS', '2023-08-06', ''),
+('2', '21019209', HASHBYTES('SHA1', '1029384756'), '83058770',   '21019209@myrp.edu.sg',  'admin', 'SOI', '2023-08-06', ''),
+('3', '21041616', HASHBYTES('SHA1', 'tianhao'), '97264701',   '21041616@myrp.edu.sg', 'helpdesk',     'STA', '2023-08-05', 'True'),
+('4', '21019206', HASHBYTES('SHA1', 'FYP0072'), '84716618',   '21019206@myrp.edu.sg',   'helpdesk',     'SMC', '2023-08-05', 'True');
+SET IDENTITY_INSERT ITuser OFF;
+
+
+CREATE TABLE Ticket (
+  Pid INT IDENTITY PRIMARY KEY, 
+  Title VARCHAR(50) NOT NULL,
+  Reason VARCHAR(200) NOT NULL,
+  Threat VARCHAR(10) NOT NULL,
+  Category VARCHAR(20) NOT NULL,
+  Condition VARCHAR(8) NOT NULL,
+  Submission INT NOT NULL,
+  DateTime DATETIME NOT NULL, 
+  AssignedToId VARCHAR(8) NOT NULL,
+  Solution VARCHAR(2000) NOT NULL,
+);
+
+INSERT INTO Ticket (Title, Reason, Threat, Category, Condition, Submission, DateTime, AssignedToId, Solution)
+VALUES
+  ('Hardware broken', 'Dead hardware', 'High', 'Hardware', 'Open', 21000004, '2023-08-06 00:00:00', '21041616', 'Restart laptop'),
+  ('Software issues', 'BSOD', 'Medium', 'Software', 'Pending', 21000005, '2023-08-06 00:00:00', '21041616', 'Reinstall windows'),
+  ('Wifi connectivity', 'No wifi', 'Low', 'Hardware', 'Resolved', 21000006, '2023-08-06 00:00:00', '21041616', 'Turn off and on wifi again'),
+  ('System down', 'Cant enter website', 'High', 'Software', 'Open', 21000007, '2023-08-06 00:00:00', '21041616', 'Nil');
+
+
+
+CREATE TABLE FAQ
+(
+ FaqID          INT IDENTITY  PRIMARY KEY,
+ FaqTitle       VARCHAR(50)  NOT NULL,
+ FaqDescription VARCHAR(150) NOT NULL,
+ FaqAnswer      VARCHAR(150) NOT NULL,
+);
+
+INSERT INTO FAQ(FaqTitle,FaqDescription,FaqAnswer)VALUES
+('Account creation','How do I create an account?','User Register button'),
+('Ticket progression ','How can I track my ticket','Click on view solution, if there is no solution yet, please wait patiently'),
+('Ticket progression','How do i delete my ticket','Get the helpdesk or admin to delete'),
+('Ticket creation','How do I log a ticket','Click the create ticket button and make sure all fields are filled in');
+
+CREATE TABLE Leave 
+(
+ LeaveID INT IDENTITY PRIMARY KEY,
+ LeaveStartDate DATETIME,
+ LeaveEndDate DATETIME,
+ Reason VARCHAR(50) NOT NULL,
+ SubmittedBy VARCHAR(8) NOT NULL
+);
+
+INSERT INTO Leave(LeaveStartDate, LeaveEndDate, Reason, SubmittedBy) VALUES
+('2023-02-08', '2023-02-12', 'Holiday', '21000002'),
+('2023-03-12', '2023-03-13', 'Sick leave', '21000003');
+
+
+CREATE TABLE Adhoc 
+(
+ ID INT IDENTITY PRIMARY KEY,
+ Title VARCHAR(200),
+ NotifDate DATE,
+ NotifDesc VARCHAR(1000) NOT NULL
+);
+
+INSERT INTO Adhoc(Title, NotifDate, NotifDesc) VALUES
+('Server down', '2023-04-09', 'Server maintenance, wifi down'),
+('Ticket system down', '2023-04-09', 'Submitting button issue'),
+('Website access blocked', '2023-04-09', 'Websites: www.google.com, www.youtube.com'),
+('There is no new announcement', '2023-08-06', 'Nil');
+

@@ -1,0 +1,39 @@
+@model List<TicketModel>
+
+@if (TempData["Message"] != null)
+{
+   <div class="alert alert-@TempData["MsgType"]">
+      @TempData["Message"]
+   </div>
+}
+
+<h2>My Travel Highlights</h2>
+<div class="row">
+   @foreach (TicketModel row in Model)
+   {
+      <div class="col-sm-4">
+         <div class="card">
+            <div class="card-body">
+               <div class="card-title">
+                  @row.Title (@row.Reason)
+               </div>
+               <div>
+                  <small>
+                     <a asp-controller="Travel"
+                        asp-action="Update"
+                        asp-route-id="@row.PID">
+                        Edit
+                     </a> |
+                     <a asp-controller="Travel"
+                        asp-action="Delete"
+                        asp-route-id="@row.PID"
+                        onclick="return confirm('Delete Ticket [@row.PID]')">
+                        Delete
+                     </a>
+                  </small>
+               </div>
+            </div>
+         </div>
+      </div>
+   }
+</div>
