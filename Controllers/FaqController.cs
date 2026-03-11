@@ -1,54 +1,42 @@
 ﻿using C300.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
-using System.Data;
-using System.Net.Sockets;
 using RP.SOI.DotNet.Utils;
-using System;
-using System.Collections;
+using System.Data;
 
 namespace C300.Controllers
 {
     public class FaqController : Controller
     {
-
-        #region display faq
-        public IActionResult faq()
+        #region Display FAQ list
+        public IActionResult Faq()
         {
-            List<Faqmodel> list = DBUtl.GetList<Faqmodel>(
-               @"Select * FROM FAQ");
-
+            List<Faqmodel> list = DBUtl.GetList<Faqmodel>("SELECT * FROM FAQ");
             return View(list);
         }
         #endregion
 
-        #region faq description
+        #region FAQ description
         public IActionResult FaqDesc(int id)
         {
-            int i = 0;
+            List<Faqmodel> list = DBUtl.GetList<Faqmodel>(
+                "SELECT * FROM FAQ WHERE FaqID={0}", id);
 
-            while (i <= id)
+            if (list.Count == 0)
             {
-                if (id.Equals(i))
-                {
-                    List<Faqmodel> list = DBUtl.GetList<Faqmodel>(
-                 @"Select * FROM FAQ WHERE FaqID = " + i + " ");
-                    return View(list);
-                }
-                i++;
+                TempData["Message"] = "FAQ not found";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("Faq");
             }
-
-            return View();
+            return View(list);
         }
         #endregion
 
-        #region edit description view
-
+        #region Edit FAQ view
         [Authorize(Roles = "admin")]
         public IActionResult Edit(int id)
         {
-            string sql = @"SELECT * FROM Faq WHERE FaqID ='{0}' ";
+            string sql = "SELECT * FROM FAQ WHERE FaqID={0}";
             List<Faqmodel> list = DBUtl.GetList<Faqmodel>(sql, id);
             if (list.Count == 1)
             {
@@ -56,17 +44,14 @@ namespace C300.Controllers
             }
             else
             {
-                TempData["Message"] = "Ticket not found";
+                TempData["Message"] = "FAQ not found";
                 TempData["MsgType"] = "warning";
-                return View("Faq");
+                return RedirectToAction("Faq");
             }
-
         }
         #endregion
 
-
-
-        #region edit description desc
+        #region Edit FAQ post
         [Authorize(Roles = "admin")]
         [HttpPost]
         public IActionResult Edit(Faqmodel faq)
@@ -75,34 +60,30 @@ namespace C300.Controllers
             {
                 TempData["Message"] = "Invalid Input";
                 TempData["MsgType"] = "warning";
-                return View("Edit");
+                return View("Edit", faq);
+            }
+
+            string update = "UPDATE FAQ SET FaqTitle='{1}', FaqAnswer='{2}' WHERE FaqID={0}";
+            int res = DBUtl.ExecSQL(update, faq.FaqID, faq.FaqTitle, faq.FaqAnswer);
+            if (res == 1)
+            {
+                TempData["Message"] = "FAQ Updated";
+                TempData["MsgType"] = "success";
             }
             else
             {
-                string update = @"UPDATE FAQ SET FaqTitle='{1}', FaqAnswer='{2}' WHERE FaqID='{0}' ";
-                int res = DBUtl.ExecSQL(update, faq.FaqID, faq.FaqTitle, faq.FaqAnswer);
-                if (res == 1)
-                {
-                    TempData["Message"] = "Faq Updated";
-                    TempData["MsgType"] = "success";
-                }
-                else
-                {
-                    TempData["Message"] = "Edit Fail";
-                    TempData["MsgType"] = "danger";
-                }
-                return RedirectToAction("Faq");
+                TempData["Message"] = DBUtl.DB_Message;
+                TempData["MsgType"] = "danger";
             }
+            return RedirectToAction("Faq");
         }
         #endregion
 
-
-        #region delete faq
+        #region Delete FAQ
         [Authorize(Roles = "admin")]
         public IActionResult Delete(int id)
         {
-            string select = @"SELECT * FROM FAQ WHERE FaqID={0}";
-            DataTable ds = DBUtl.GetTable(select, id);
+            DataTable ds = DBUtl.GetTable("SELECT * FROM FAQ WHERE FaqID={0}", id);
             if (ds.Rows.Count != 1)
             {
                 TempData["Message"] = "FAQ does not exist";
@@ -110,8 +91,7 @@ namespace C300.Controllers
             }
             else
             {
-                string delete = "DELETE FROM FAQ WHERE FaqID={0}";
-                int res = DBUtl.ExecSQL(delete, id);
+                int res = DBUtl.ExecSQL("DELETE FROM FAQ WHERE FaqID={0}", id);
                 if (res == 1)
                 {
                     TempData["Message"] = "FAQ Deleted";
@@ -127,36 +107,40 @@ namespace C300.Controllers
         }
         #endregion
 
-        #region create view
+        #region Create FAQ view
+        [Authorize(Roles = "admin")]
         public IActionResult Create()
         {
             return View();
-
         }
         #endregion
 
-        #region create post
+        #region Create FAQ post
+        [Authorize(Roles = "admin")]
         [HttpPost]
         public IActionResult Create(Faqmodel faq)
         {
-                string insert = @"INSERT INTO Faq(FaqTitle, FaqAnswer) VALUES
-                              ('{0}', '{1}')";
+            if (!ModelState.IsValid)
+            {
+                TempData["Message"] = "Invalid Input";
+                TempData["MsgType"] = "warning";
+                return View(faq);
+            }
 
-
-                int res = DBUtl.ExecSQL(insert, faq.FaqTitle, faq.FaqAnswer);
-                if (res == 1)
-                {
-                    TempData["Message"] = "FAQ Created";
-                    TempData["MsgType"] = "success";
-                }
-                else
-                {
-                    TempData["Message"] = DBUtl.DB_Message;
-                    TempData["MsgType"] = "danger";
-                }
-                return RedirectToAction("Faq");
+            string insert = "INSERT INTO FAQ(FaqTitle, FaqDescription, FaqAnswer) VALUES('{0}', '{1}', '{2}')";
+            int res = DBUtl.ExecSQL(insert, faq.FaqTitle, faq.FaqDescription ?? "", faq.FaqAnswer);
+            if (res == 1)
+            {
+                TempData["Message"] = "FAQ Created";
+                TempData["MsgType"] = "success";
+            }
+            else
+            {
+                TempData["Message"] = DBUtl.DB_Message;
+                TempData["MsgType"] = "danger";
+            }
+            return RedirectToAction("Faq");
         }
+        #endregion
     }
-    #endregion
-
 }

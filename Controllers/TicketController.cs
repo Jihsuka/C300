@@ -1,19 +1,15 @@
 using C300.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
-using System.Data;
-using System.Net.Sockets;
 using RP.SOI.DotNet.Utils;
-using System;
-using System.Collections;
+using System.Data;
 using System.Security.Claims;
-using System.Reflection;
 
 namespace C300.Controllers;
+
 public class TicketController : Controller
 {
-    #region
+    #region About
     [AllowAnonymous]
     public IActionResult About()
     {
@@ -21,143 +17,139 @@ public class TicketController : Controller
     }
     #endregion
 
-    #region home page
-
+    #region Home / Index
     [Authorize]
     public IActionResult Index()
     {
-        Adhoc();
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value; //grab the userID
-        TempData["UserId"] = userId; // set the user id
-        DataTable dt = DBUtl.GetTable("SELECT * FROM Ticket");
+        LoadAdhocNotification();
+
+        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        TempData["UserId"] = userId;
+        DataTable dt = DBUtl.GetTable("SELECT * FROM Ticket ORDER BY DateTime DESC");
         return View("Index", dt.Rows);
     }
     #endregion
 
-    #region create view
+    #region Create ticket view
+    [Authorize]
     public IActionResult Create()
     {
         return View();
-
     }
     #endregion
 
-    #region create post
+    #region Create ticket post
+    [Authorize]
     [HttpPost]
     public IActionResult Create(TicketModel ticket)
     {
         ModelState.Remove("Condition");
         ModelState.Remove("Solution");
+        ModelState.Remove("Submission");
+        ModelState.Remove("Assigned");
+
         if (!ModelState.IsValid)
         {
             foreach (var error in ModelState.Values.SelectMany(v => v.Errors))
             {
-                TempData["Message"] += string.Format(error.ErrorMessage);
+                TempData["Message"] += error.ErrorMessage + " ";
             }
             TempData["MsgType"] = "danger";
             return View("Create");
         }
+
+        string userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+
+        string assignedHelpdeskId = GetAvailableHelpdesk();
+
+        string insert = @"INSERT INTO Ticket(Title, Reason, Category, Threat, Condition, Submission, DateTime, Assigned) VALUES
+                          ('{0}', '{1}', '{2}', '{3}', 'Submit', '{4}', '{5:yyyy-MM-dd HH:mm:ss}', '{6}')";
+        int res = DBUtl.ExecSQL(insert, ticket.Title, ticket.Reason, ticket.Category,
+                                ticket.Threat, userId, DateTime.Now, assignedHelpdeskId);
+        if (res == 1)
+        {
+            TempData["Message"] = "Ticket Created";
+            TempData["MsgType"] = "success";
+        }
         else
         {
-            Helpdesklist(); // make helpdesklist() to run the randomiser
-            string insert = @"INSERT INTO Ticket(Title, Reason, Category, Threat, Condition, Submission, DateTime, Assigned) VALUES
-                              ('{0}', '{1}', '{2}', '{3}', 'Submit', '{5}', '{6:yyyy-MM-dd HH:mm:ss}', '{7}')";
-
-
-            int res = DBUtl.ExecSQL(insert, ticket.Title, ticket.Reason, ticket.Category,
-                                    ticket.Threat, ticket.Condition, ticket.Submission, DateTime.Now, ViewData["Helpdeskid"]);
-            if (res == 1)
-            {
-                TempData["Message"] = "Ticket Created";
-                TempData["MsgType"] = "success";
-            }
-            else
-            {
-                TempData["Message"] = DBUtl.DB_Message;
-                TempData["MsgType"] = "danger";
-            }
-            return RedirectToAction("Index");
+            TempData["Message"] = DBUtl.DB_Message;
+            TempData["MsgType"] = "danger";
         }
+        return RedirectToAction("Index");
     }
     #endregion
 
-
-    #region update ticket view
+    #region Update ticket view
     [Authorize(Roles = "admin, helpdesk")]
     public IActionResult Update(string id)
     {
-        string sql = @"SELECT PID, Title, Reason, Category, Threat, Condition, Submission, Solution, Assigned FROM Ticket WHERE PID ='{0}' ";
+        string sql = @"SELECT PID, Title, Reason, Category, Threat, Condition, Submission, Solution, Assigned FROM Ticket WHERE PID='{0}'";
         List<TicketModel> list = DBUtl.GetList<TicketModel>(sql, id);
         if (list.Count == 1)
         {
-            if (list[0].Condition == "Close") //if condition is close, it will redirect back to index causing it to not be able to update
+            if (list[0].Condition == "Close")
             {
-                TempData["Message"] = "Unable to update ticket due to the condition being Close";
+                TempData["Message"] = "Unable to update a closed ticket";
                 TempData["MsgType"] = "danger";
                 return RedirectToAction("Index");
             }
-            else
-            {
-                return View(list[0]);
-            }
+            return View(list[0]);
         }
         else
         {
             TempData["Message"] = "Ticket not found";
             TempData["MsgType"] = "warning";
-            return View("Index");
-        }
-    }
-    #endregion
-
-
-    #region update ticket post
-    [Authorize(Roles = "admin, helpdesk")]
-    [HttpPost]
-    public IActionResult Update(TicketModel ticket)
-    {
-        if (!ModelState.IsValid)
-        {
-            TempData["Message"] = "Invalid Input";
-            TempData["MsgType"] = "warning";
-            return View("Update");
-        }
-        else
-        {
-            string update = @"UPDATE Ticket SET Title='{1}', Reason='{2}', Category='{3}', 
-                              Threat='{4}', Condition='{5}', Submission='{6}', Solution='{7}' WHERE PID={0} ";
-            int res = DBUtl.ExecSQL(update, ticket.PID, ticket.Title, ticket.Reason,
-                                    ticket.Category, ticket.Threat, ticket.Condition, ticket.Submission, ticket.Solution);
-            if (res == 1)
-            {
-                TempData["Message"] = "Ticket Updated";
-                TempData["MsgType"] = "success";
-                
-
-
-                if (ticket.Condition == "Close")
-                {
-                    string ava = "UPDATE ITuser SET IsAvailable = '{0}' WHERE UserId = '{1}'";
-                    DBUtl.ExecSQL(ava, true, ticket.Assigned);
-                }
-            }
-            else
-            {
-                TempData["Message"] = DBUtl.DB_Message;
-                TempData["MsgType"] = "danger";
-            }
             return RedirectToAction("Index");
         }
     }
     #endregion
 
+    #region Update ticket post
+    [Authorize(Roles = "admin, helpdesk")]
+    [HttpPost]
+    public IActionResult Update(TicketModel ticket)
+    {
+        ModelState.Remove("Submission");
 
-    #region delete
+        if (!ModelState.IsValid)
+        {
+            TempData["Message"] = "Invalid Input";
+            TempData["MsgType"] = "warning";
+            string fetchSql = @"SELECT PID, Title, Reason, Category, Threat, Condition, Submission, Solution, Assigned FROM Ticket WHERE PID='{0}'";
+            List<TicketModel> current = DBUtl.GetList<TicketModel>(fetchSql, ticket.PID.ToString());
+            return View(current.Count == 1 ? current[0] : ticket);
+        }
+
+        string update = @"UPDATE Ticket SET Title='{1}', Reason='{2}', Category='{3}', 
+                          Threat='{4}', Condition='{5}', Submission='{6}', Solution='{7}' WHERE PID={0}";
+        int res = DBUtl.ExecSQL(update, ticket.PID, ticket.Title, ticket.Reason,
+                                ticket.Category, ticket.Threat, ticket.Condition,
+                                ticket.Submission, ticket.Solution);
+        if (res == 1)
+        {
+            TempData["Message"] = "Ticket Updated";
+            TempData["MsgType"] = "success";
+
+            if (ticket.Condition == "Close" && !string.IsNullOrEmpty(ticket.Assigned))
+            {
+                DBUtl.ExecSQL("UPDATE ITuser SET IsAvailable='1' WHERE UserId='{0}'", ticket.Assigned);
+            }
+        }
+        else
+        {
+            TempData["Message"] = DBUtl.DB_Message;
+            TempData["MsgType"] = "danger";
+        }
+        return RedirectToAction("Index");
+    }
+    #endregion
+
+    #region Delete ticket
     [Authorize(Roles = "admin, helpdesk")]
     public IActionResult Delete(int id)
     {
-        string select = @"SELECT * FROM Ticket WHERE Pid={0}";
-        DataTable ds = DBUtl.GetTable(select, id);
+        DataTable ds = DBUtl.GetTable("SELECT * FROM Ticket WHERE Pid={0}", id);
         if (ds.Rows.Count != 1)
         {
             TempData["Message"] = "Ticket does not exist";
@@ -165,8 +157,14 @@ public class TicketController : Controller
         }
         else
         {
-            string delete = "DELETE FROM Ticket WHERE Pid={0}";
-            int res = DBUtl.ExecSQL(delete, id);
+            string assignedTo = ds.Rows[0]["Assigned"]?.ToString() ?? "";
+            string condition = ds.Rows[0]["Condition"]?.ToString() ?? "";
+            if (!string.IsNullOrEmpty(assignedTo) && condition != "Close")
+            {
+                DBUtl.ExecSQL("UPDATE ITuser SET IsAvailable='1' WHERE UserId='{0}'", assignedTo);
+            }
+
+            int res = DBUtl.ExecSQL("DELETE FROM Ticket WHERE Pid={0}", id);
             if (res == 1)
             {
                 TempData["Message"] = "Ticket Deleted";
@@ -180,48 +178,32 @@ public class TicketController : Controller
         }
         return RedirectToAction("Index");
     }
-
     #endregion
 
-    #region get ticket
-    [Authorize(Roles = "admin, Helpdesk")]
+    #region View ticket (helpdesk/admin list view)
+    [Authorize(Roles = "admin, helpdesk")]
     public IActionResult ViewTicket()
     {
-        List<TicketModel> list = DBUtl.GetList<TicketModel>(
-            @"Select * FROM Ticket");
+        List<TicketModel> list = DBUtl.GetList<TicketModel>("SELECT * FROM Ticket ORDER BY DateTime DESC");
         return View(list);
     }
     #endregion
 
-    #region adhoc
-    public IActionResult Adhoc()
-    {
-        string output = "";
-        string sql = @"SELECT * FROM Adhoc";
-        List<AdHocModel> list = DBUtl.GetList<AdHocModel>(sql);
-        foreach (var getlist in list)
-        {
-            output = getlist.Title;
-        }
-        TempData["Adhoc"] = output;
-        TempData["MsgType1"] = "warning";
-        return View();
-    }
-    #endregion
-
-    #region solution
+    #region Solution view
+    [Authorize]
     public IActionResult Solution(int id)
     {
         List<TicketModel> list = DBUtl.GetList<TicketModel>(
-        @"Select PID, Title, Reason, Category, Threat, Condition, Submission, Assigned, Solution FROM TICKET WHERE PID = " + id + " ");
+            "SELECT PID, Title, Reason, Category, Threat, Condition, Submission, Assigned, Solution FROM Ticket WHERE PID={0}", id);
         return View(list);
     }
     #endregion
 
-    #region Update solution view
+    #region Solution Update view
+    [Authorize(Roles = "admin, helpdesk")]
     public IActionResult SolutionUpdate(string id)
     {
-        string sql = @"SELECT * FROM Ticket WHERE PID ='{0}' ";
+        string sql = "SELECT * FROM Ticket WHERE PID='{0}'";
         List<TicketModel> list = DBUtl.GetList<TicketModel>(sql, id);
         if (list.Count == 1)
         {
@@ -232,65 +214,64 @@ public class TicketController : Controller
         {
             TempData["Message"] = "Solution not found";
             TempData["MsgType"] = "warning";
-            return View("Solution");
+            return RedirectToAction("Index");
         }
     }
     #endregion
 
-    #region algorithm
-    public ActionResult Helpdesklist()
+    #region Adhoc notification loader (private helper)
+    private void LoadAdhocNotification()
     {
-        int i = 0;
-        List<UserModel> lists = new List<UserModel>();
-        List<UserModel> Ids = new List<UserModel>();
-        List<UserModel> agents = new List<UserModel>();
-        foreach (var row in DBUtl.GetList("SELECT * FROM ITuser"))
+        string sql = "SELECT TOP 1 * FROM Adhoc ORDER BY NotifDate DESC";
+        List<AdHocModel> list = DBUtl.GetList<AdHocModel>(sql);
+        if (list.Count > 0)
         {
-            if (row.UserRole == "helpdesk" && row.IsAvailable.Equals(true))
-            {
-                lists.Add(new UserModel { UserId = row.UserId });
-            }
+            TempData["Adhoc"] = list[0].Title;
+        }
+        TempData["MsgType1"] = "warning";
+    }
+    #endregion
 
+    #region Helpdesk assignment algorithm (private helper)
+    private string GetAvailableHelpdesk()
+    {
+        //Get all available helpdesk staff
+        List<UserModel> availableStaff = new();
+        foreach (var row in DBUtl.GetList("SELECT * FROM ITuser WHERE UserRole='helpdesk' AND IsAvailable=1"))
+        {
+            availableStaff.Add(new UserModel { UserId = row.UserId });
         }
 
+        //Get all user IDs currently on approved leave
+        HashSet<string> onLeave = new();
         foreach (var leave in DBUtl.GetList("SELECT * FROM Leave"))
         {
-            if (DateTime.Now >= leave.LeaveStartDate && DateTime.Now <= leave.LeaveEndDate) //If the leave does not have start date greater than the current date and end date does not less than today date 
+            DateTime start = leave.LeaveStartDate;
+            DateTime end = leave.LeaveEndDate;
+            if (DateTime.Now >= start && DateTime.Now <= end)
             {
-                Ids.Add(new UserModel { UserId = leave.SubmittedBy });
+                onLeave.Add((string)leave.SubmittedBy);
             }
         }
 
-        foreach (var user1 in lists) // compare the rresult from lists and Ids. If both userid match mean helpdesk is unavailable, else it is free
-        {
-            foreach (var user2 in Ids)
-            {
-                if (user1.UserId != user2.UserId)
-                {
-                    agents.Add(new UserModel { UserId = user1.UserId });
-
-                }
-            }
-        }
+        //Filter out staff who are on leave
+        List<UserModel> agents = availableStaff
+            .Where(u => !onLeave.Contains(u.UserId))
+            .ToList();
 
         if (agents.Count > 0)
         {
             Random random = new Random();
-            int index = random.Next(0, agents.Count);
-            var selectedAgent = agents[index]; //grab the selected helpdesk staff
-            ViewData["Helpdeskid"] = selectedAgent.UserId;
-            string update = "UPDATE ITuser SET IsAvailable = '{0}' WHERE UserId = '{1}'";
-            DBUtl.ExecSQL(update, false, ViewData["Helpdeskid"]);
-        }
-        else
-        {
-            TempData["Message"] = "Helpdesk Staff are unavailable";
-            TempData["MsgType"] = "danger";
+            var selected = agents[random.Next(0, agents.Count)];
+            //Mark the selected helpdesk as unavailable
+            DBUtl.ExecSQL("UPDATE ITuser SET IsAvailable='0' WHERE UserId='{0}'", selected.UserId);
+            return selected.UserId;
         }
 
-        return View();
+        //No helpdesk available — ticket will have empty Assigned field
+        TempData["Message"] = "No helpdesk staff are currently available. Ticket created unassigned.";
+        TempData["MsgType"] = "warning";
+        return "";
     }
-
-
     #endregion
 }

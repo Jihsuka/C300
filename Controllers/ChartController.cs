@@ -1,11 +1,13 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using C300.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RP.SOI.DotNet.Utils;
 
 namespace C300.Controllers;
 
 public class ChartController : Controller
 {
-    #region Status
+    #region Status chart
     [Authorize(Roles = "admin, helpdesk")]
     public IActionResult Status(string interval)
     {
@@ -18,7 +20,7 @@ public class ChartController : Controller
     }
     #endregion
 
-    #region category
+    #region Category chart
     [Authorize(Roles = "admin, helpdesk")]
     public IActionResult Category(string interval)
     {
@@ -30,74 +32,59 @@ public class ChartController : Controller
     }
     #endregion
 
-    #region data collection
+    #region Data collection
     private void DataCollect(int x, string interval)
     {
         int[] status = new int[] { 0, 0, 0, 0, 0 };
         int[] category = new int[] { 0, 0, 0, 0 };
+
         DateTime end = DateTime.Now;
-        DateTime start = end;
+        DateTime start = interval switch
+        {
+            "Monthly" => end.AddDays(-30),
+            "Quarterly" => end.AddMonths(-3),
+            "Yearly" => end.AddYears(-1),
+            _ => DateTime.MinValue
+        };
 
-        string query = "SELECT * FROM TICKET";
+        List<TicketModel> list = DBUtl.GetList<TicketModel>("SELECT * FROM Ticket");
 
-        if (interval == "Monthly")
-        {
-            start = end.AddDays(-30);
-        }
-        else if (interval == "Quarterly")
-        {
-            start = end.AddMonths(-3);
-        }
-        else if (interval == "Yearly")
-        {
-            start = end.AddYears(-1);
-        }
-        else
-        {
-            query = "SELECT * FROM TICKET";
-        }
-
-        List<TicketModel> list = DBUtl.GetList<TicketModel>(query);
         foreach (TicketModel ticket in list)
         {
-            if (interval == "Default" || interval == null)
+
+            bool inRange = (interval == "Default" || interval == null)
+                           || (ticket.DateTime >= start && ticket.DateTime <= end);
+
+            if (inRange)
             {
-                if ((ticket.Condition == "Submit") || (ticket.Condition == "Open")) status[0]++;
+                //Status counting
+                if (ticket.Condition == "Submit" || ticket.Condition == "Open") status[0]++;
                 else if (ticket.Condition == "Pending") status[1]++;
                 else if (ticket.Condition == "Resolved") status[2]++;
                 else if (ticket.Condition == "Close") status[3]++;
                 else status[4]++;
-            }
 
-            if (ticket.Category == "Software") category[0]++;
-            else if (ticket.Category == "Hardware") category[1]++;
-            else if (ticket.Category == "Service request") category[2]++;
-            else category[3]++;
+                //Category counting — only count tickets within the time range
+                if (ticket.Category == "Software") category[0]++;
+                else if (ticket.Category == "Hardware") category[1]++;
+                else if (ticket.Category == "Service request") category[2]++;
+                else category[3]++;
+            }
+        }
 
-            if (interval == "Monthly" || interval == "Quarterly" || interval == "Yearly")
-            {
-                if (ticket.Condition == "Submit" && ticket.DateTime <= end && ticket.DateTime >= start) status[0]++;
-                else if (ticket.Condition == "Pending" && ticket.DateTime <= end && ticket.DateTime >= start) status[1]++;
-                else if (ticket.Condition == "Resolved" && ticket.DateTime <= end && ticket.DateTime >= start) status[2]++;
-                else if (ticket.Condition == "Close" && ticket.DateTime <= end && ticket.DateTime >= start) status[3]++;
-                else status[4]++;
-            }
-
-            if (x == 1)
-            {
-                ViewData["Legend"] = "Tickets by status";
-                ViewData["Colors"] = new[] { "#32CD32", "#00BFFF", "#DC143C", "#FF6F61", "#DA70D6" };
-                ViewData["Labels"] = new[] { "Submitted / Open", "Pending", "Resolved", "Closed", "Others" };
-                ViewData["Data"] = status;
-            }
-            else if (x == 2)
-            {
-                ViewData["Legend"] = "Tickets by category";
-                ViewData["Colors"] = new[] { "#32CD32", "#00BFFF", "#DC143C", "#FF6F61" };
-                ViewData["Labels"] = new[] { "Software", "Hardware", "Service request", "Others" };
-                ViewData["Data"] = category;
-            }
-          
+        if (x == 1)
+        {
+            ViewData["Legend"] = "Tickets by status";
+            ViewData["Colors"] = new[] { "#32CD32", "#00BFFF", "#DC143C", "#FF6F61", "#DA70D6" };
+            ViewData["Labels"] = new[] { "Submitted / Open", "Pending", "Resolved", "Closed", "Others" };
+            ViewData["Data"] = status;
+        }
+        else if (x == 2)
+        {
+            ViewData["Legend"] = "Tickets by category";
+            ViewData["Colors"] = new[] { "#32CD32", "#00BFFF", "#DC143C", "#FF6F61" };
+            ViewData["Labels"] = new[] { "Software", "Hardware", "Service Request", "Others" };
+            ViewData["Data"] = category;
         }
     }
     #endregion
