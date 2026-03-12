@@ -1,80 +1,47 @@
-@model TicketModel
-
+@model Faqmodel
 @{
     Layout = "_Ticket";
 }
 
-<div class="container">
-    <div class="card">
-        <div class="card-header">
-            <h2>Create a New Ticket</h2>
-        </div>
-
-        <div class="card-body">
-            @{
-                TempData.Keep("USERID"); // Make sure that the userid passed from AccountController is persistent until the user logs out
-            }
-
-            <form method="post" asp-controller="Ticket" asp-action="Create" enctype="multipart/form-data">
-                <div class="mb-3">
-                    <label for="title" class="form-label">Title</label>
-                    <input type="text" id="title" asp-for="Title" class="form-control" placeholder="Enter the title" />
-                    <span asp-validation-for="Title" class="text-danger"></span>
+<div class="container my-5">
+    @if (TempData["Message"] != null)
+    {
+    <div class="alert alert-@TempData["MsgType"]">
+        @TempData["Message"]
+    </div>
+    }
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">
+                    <h2>Create FAQ</h2>
                 </div>
+                <div class="card-body">
+                    <form method="post" asp-controller="Faq" asp-action="Create">
+                        <div class="mb-3">
+                            <label for="FaqTitle" class="form-label">Title</label>
+                            <input type="text" asp-for="FaqTitle" class="form-control" id="FaqTitle" placeholder="Enter FAQ Title">
+                            <span asp-validation-for="FaqTitle" class="text-danger"></span>
+                        </div>
+                        <div class="mb-3">
+                            <label for="FaqDescription" class="form-label">Short Description</label>
+                            <input type="text" asp-for="FaqDescription" class="form-control" id="FaqDescription" placeholder="Enter a short description">
+                            <span asp-validation-for="FaqDescription" class="text-danger"></span>
+                        </div>
 
-                <div class="mb-3">
-                    <label for="reason" class="form-label">Reason</label>
-                    <input type="text" id="reason" asp-for="Reason" class="form-control" placeholder="Enter the reason" />
-                    <span asp-validation-for="Reason" class="text-danger"></span>
+                        <div class="mb-3">
+                            <label for="FaqAnswer" class="form-label">Answer</label>
+                            <textarea asp-for="FaqAnswer" class="form-control" id="FaqAnswer" rows="5" placeholder="Enter FAQ Answer"></textarea>
+                            <span asp-validation-for="FaqAnswer" class="text-danger"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <button type="submit" class="btn btn-primary">Create FAQ</button>
+                            <a asp-controller="Faq" asp-action="Faq" class="btn btn-secondary ms-2">Cancel</a>
+                        </div>
+                    </form>
                 </div>
-
-                <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label for="category" class="form-label">Category</label>
-                        <select id="category" asp-for="Category" class="form-control">
-                            <option value="" disabled selected>--Pick one--</option>
-                            <option value="Hardware">Hardware</option>
-                            <option value="Software">Software</option>
-                            <option value="Service Request">Service Request</option>
-                        </select>
-                        <span asp-validation-for="Category" class="text-danger"></span>
-                    </div>
-
-                    <div class="col-md-6">
-                        <label for="threat" class="form-label">Threat Level</label>
-                        <select id="threat" asp-for="Threat" class="form-control">
-                            <option value="" disabled selected>--Pick one--</option>
-                            <option value="Low">Low</option>
-                            <option value="Medium">Medium</option>
-                            <option value="High">High</option>
-                        </select>
-                        <span asp-validation-for="Threat" class="text-danger"></span>
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    <label for="submission" class="form-label">Submission</label>
-                    <input type="text" id="submission" asp-for="Submission" class="form-control" placeholder="User ID" value="@TempData["USERID"]" readonly />
-                    <span asp-validation-for="Submission" class="text-danger"></span>
-                </div>
-
-                <div class="mb-3">
-                    <button type="submit" class="btn btn-primary">Save</button>
-                </div>
-
-                @if (ViewData["Message"] != null)
-                {
-                    <div class="alert alert-@ViewData["MsgType"]">
-                        <strong>Message:</strong> @ViewData["Message"]<br />
-                        @if (!String.IsNullOrEmpty(ViewData["ExecSQL"]?.ToString()))
-                        {
-                            <strong>SQL:</strong>
-                            <br />
-                            @ViewData["ExecSQL"]?.ToString()
-                        }
-                    </div>
-                }
-            </form>
+            </div>
         </div>
     </div>
 </div>
