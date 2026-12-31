@@ -1,4 +1,4 @@
-using C300.Models;
+﻿using C300.Models;
 using C300.Submissions;
 using C300.Utils;
 using Dapper;
@@ -90,11 +90,11 @@ public class TicketRepository
               FROM Ticket t
               LEFT JOIN ITuser U1 ON t.SUBMITTEDBYID = U1.UserId
               LEFT JOIN ITuser U2 ON t.ASSIGNEDTO = U2.UserId
-              WHERE (@Status IS NULL OR t.STATUS = @Status)
-                AND (@Search IS NULL OR t.Title ILIKE @Search OR t.Description ILIKE @Search OR CAST(t.Pid AS TEXT) = @Search)
-                AND (@IsAdmin = TRUE OR @IsHelpdesk = TRUE OR t.SUBMITTEDBYID = @UserId OR t.ASSIGNEDTO = @UserId)
+              WHERE (@Status::text IS NULL OR t.STATUS = @Status::text)
+                AND (@Search::text IS NULL OR t.Title ILIKE @Search::text OR t.Description ILIKE @Search::text OR CAST(t.Pid AS TEXT) = @Search::text)
+                AND (@IsAdmin::boolean = TRUE OR @IsHelpdesk::boolean = TRUE OR t.SUBMITTEDBYID = @UserId OR t.ASSIGNEDTO = @UserId)
               ORDER BY t.LASTUPDATEDAT DESC
-              LIMIT @PageSize OFFSET @Offset",
+              LIMIT @PageSize::int OFFSET @Offset::int",
             parameters,
             cancellationToken);
 
@@ -136,9 +136,9 @@ public class TicketRepository
             if (inserted is null)
                 throw new InvalidOperationException("Ticket creation returned no row.");
 
-            ticket.Pid = Convert.ToInt32(inserted.Pid);
-            ticket.SubmittedAt = (DateTime)inserted.SUBMITTEDAT;
-            ticket.LastUpdatedAt = (DateTime)inserted.LASTUPDATEDAT;
+            ticket.Pid = Convert.ToInt32(inserted.pid);
+            ticket.SubmittedAt = (DateTime)inserted.submittedat;
+            ticket.LastUpdatedAt = (DateTime)inserted.lastupdatedat;
 
             await conn.ExecuteAsync(
                 @"INSERT INTO TicketHistory
@@ -216,9 +216,17 @@ public class TicketRepository
             new Dictionary<string, int>(StringComparer.Ordinal),
             (loads, row) =>
             {
-                loads[Convert.ToString(row.HelpdeskId) ?? string.Empty] = Convert.ToInt32(row.OpenCount);
+                loads[Convert.ToString(row.helpdeskid) ?? string.Empty] = Convert.ToInt32(row.opencount);
                 return loads;
             });
+    }
+
+    public async Task<bool> TouchAsync(int ticketId, CancellationToken ct = default)
+    {
+        return await Db.ExecuteAsync(
+            "UPDATE Ticket SET LASTUPDATEDAT = NOW() WHERE Pid = @Id",
+            new { Id = ticketId },
+            ct) == 1;
     }
 
     public async Task<bool> AssignToHelpdeskAsync(int ticketId, string helpdeskId, CancellationToken cancellationToken = default)
@@ -252,7 +260,7 @@ public class TicketRepository
 
             if (current is null) return false;
 
-            var currentlyAssigned = Convert.ToString(current.ASSIGNEDTO);
+            var currentlyAssigned = Convert.ToString(current.assignedto);
             if (!string.IsNullOrEmpty(currentlyAssigned)) return false;
 
             var now = DateTime.UtcNow;
@@ -265,7 +273,7 @@ public class TicketRepository
 
             if (updated != 1) return false;
 
-            var from = TryParseEnum<TicketStatus>(current.STATUS) ?? TicketStatus.Submitted;
+            var from = TryParseEnum<TicketStatus>(current.status) ?? TicketStatus.Submitted;
 
             await conn.ExecuteAsync(
                 @"INSERT INTO TicketHistory
@@ -304,14 +312,15 @@ public class TicketRepository
 
             if (current is null) return false;
 
-            var from = TryParseEnum<TicketStatus>(current.STATUS);
-            if (from is null || !TicketWorkflow.IsAllowed(from.Value, newStatus)) return false;
+            var statusText = Convert.ToString((object)current.status) ?? string.Empty;
+            TicketStatus from;
+            if (!Enum.TryParse<TicketStatus>(statusText, ignoreCase: true, out from) || !TicketWorkflow.IsAllowed(from, newStatus)) return false;
 
             var now = DateTime.UtcNow;
-            DateTime? currentResolvedAt = GetNullableDateTime(current.RESOLVEDAT);
-            DateTime? currentClosedAt = GetNullableDateTime(current.CLOSEDAT);
+            DateTime? currentResolvedAt = GetNullableDateTime(current.resolvedat);
+            DateTime? currentClosedAt = GetNullableDateTime(current.closedat);
             var timestamps = TicketWorkflow.ApplyTimestamps(
-                from.Value,
+                from,
                 newStatus,
                 now,
                 currentResolvedAt,
@@ -349,7 +358,7 @@ public class TicketRepository
                 {
                     TicketId = ticketId,
                     ChangedById = changedById,
-                    FromStatus = from.Value.ToString(),
+                    FromStatus = from.ToString(),
                     ToStatus = newStatus.ToString(),
                     Notes = string.IsNullOrWhiteSpace(comment) ? null : comment,
                     Solution = string.IsNullOrWhiteSpace(solution) ? null : solution,
@@ -383,9 +392,9 @@ public class TicketRepository
 
         return rows.Select((row, index) => new ChartViewModel
         {
-            Label = Convert.ToString(row.Label) ?? string.Empty,
-            Value = Convert.ToInt32(row.Value),
-            Color = ChartColor(Convert.ToString(row.Label) ?? string.Empty, index)
+            Label = Convert.ToString(row.label) ?? string.Empty,
+            Value = Convert.ToInt32(row.value),
+            Color = ChartColor(Convert.ToString(row.label) ?? string.Empty, index)
         }).ToList();
     }
 
@@ -411,51 +420,67 @@ public class TicketRepository
 
         return rows.Select((row, index) => new ChartViewModel
         {
-            Label = Convert.ToString(row.Label) ?? string.Empty,
-            Value = Convert.ToInt32(row.Value),
-            Color = ChartColor(Convert.ToString(row.Label) ?? string.Empty, index)
+            Label = Convert.ToString(row.label) ?? string.Empty,
+            Value = Convert.ToInt32(row.value),
+            Color = ChartColor(Convert.ToString(row.label) ?? string.Empty, index)
         }).ToList();
     }
 
-    private static Ticket MapTicket(dynamic row) => new()
+    private static Ticket MapTicket(dynamic row)
     {
-        Pid = Convert.ToInt32(row.Pid),
-        Title = Convert.ToString(row.Title) ?? string.Empty,
-        Description = Convert.ToString(row.Description) ?? string.Empty,
-        Category = TryParseEnum<CategoryType>(row.CATEGORY) ?? CategoryType.Other,
-        Priority = TryParseEnum<ThreatLevel>(row.PRIORITY) ?? ThreatLevel.Medium,
-        Status = TryParseEnum<TicketStatus>(row.STATUS) ?? TicketStatus.Submitted,
-        SubmittedById = Convert.ToString(row.SUBMITTEDBYID) ?? string.Empty,
-        SubmittedAt = (DateTime)row.SUBMITTEDAT,
-        AssignedHelpdeskId = Convert.ToString(row.ASSIGNEDTO),
-        Solution = Convert.ToString(row.SOLUTION),
-        ResolvedAt = (DateTime?)row.RESOLVEDAT,
-        ClosedAt = (DateTime?)row.CLOSEDAT,
-        LastUpdatedAt = (DateTime)row.LASTUPDATEDAT,
-        SubmittedByName = Convert.ToString(row.SubmittedByName),
-        AssignedHelpdeskName = Convert.ToString(row.AssignedHelpdeskName),
-        CommentCount = Convert.ToInt32(row.CommentCount ?? 0),
-        AttachmentCount = Convert.ToInt32(row.AttachmentCount ?? 0)
-    };
+        var submittedAt = (DateTime)row.submittedat;
+        var priority = TryParseEnum<ThreatLevel>(row.priority) ?? ThreatLevel.Medium;
 
-    private static TicketResult MapTicketResult(dynamic row) => new()
+        return new Ticket
+        {
+        Pid = Convert.ToInt32(row.pid),
+        Title = Convert.ToString(row.title) ?? string.Empty,
+        Description = Convert.ToString(row.description) ?? string.Empty,
+        Category = TryParseEnum<CategoryType>(row.category) ?? CategoryType.Other,
+        Priority = priority,
+        Status = TryParseEnum<TicketStatus>(row.status) ?? TicketStatus.Submitted,
+        SubmittedById = Convert.ToString(row.submittedbyid) ?? string.Empty,
+        SubmittedAt = submittedAt,
+        SlaDueAt = TicketSla.GetDueAt(submittedAt, priority),
+        SlaBreached = TicketSla.IsBreached(submittedAt, priority),
+        AssignedHelpdeskId = Convert.ToString(row.assignedto),
+        Solution = Convert.ToString(row.solution),
+        ResolvedAt = (DateTime?)row.resolvedat,
+        ClosedAt = (DateTime?)row.closedat,
+        LastUpdatedAt = (DateTime)row.lastupdatedat,
+        SubmittedByName = Convert.ToString(row.submittedbyname),
+        AssignedHelpdeskName = Convert.ToString(row.assignedhelpdeskname),
+        CommentCount = Convert.ToInt32(row.commentcount ?? 0),
+        AttachmentCount = Convert.ToInt32(row.attachmentcount ?? 0)
+        };
+    }
+
+    private static TicketResult MapTicketResult(dynamic row)
     {
-        Pid = Convert.ToInt32(row.Pid),
-        Title = Convert.ToString(row.Title) ?? string.Empty,
-        Description = Convert.ToString(row.Description) ?? string.Empty,
-        Category = Convert.ToString(row.Category) ?? string.Empty,
-        Priority = Convert.ToString(row.Priority) ?? string.Empty,
-        Status = Convert.ToString(row.Status) ?? string.Empty,
-        SubmittedById = Convert.ToString(row.SubmittedById) ?? string.Empty,
-        SubmittedByName = Convert.ToString(row.SubmittedByName),
-        AssignedHelpdeskId = Convert.ToString(row.AssignedHelpdeskId),
-        AssignedHelpdeskName = Convert.ToString(row.AssignedHelpdeskName),
-        SubmittedAt = (DateTime)row.SubmittedAt,
-        ResolvedAt = (DateTime?)row.ResolvedAt,
-        ClosedAt = (DateTime?)row.ClosedAt,
-        LastUpdatedAt = (DateTime)row.LastUpdatedAt,
-        Solution = Convert.ToString(row.Solution)
-    };
+        var submittedAt = (DateTime)row.submittedat;
+        var priority = TryParseEnum<ThreatLevel>(row.priority) ?? ThreatLevel.Medium;
+
+        return new TicketResult
+        {
+        Pid = Convert.ToInt32(row.pid),
+        Title = Convert.ToString(row.title) ?? string.Empty,
+        Description = Convert.ToString(row.description) ?? string.Empty,
+        Category = Convert.ToString(row.category) ?? string.Empty,
+        Priority = Convert.ToString(row.priority) ?? string.Empty,
+        Status = Convert.ToString(row.status) ?? string.Empty,
+        SubmittedById = Convert.ToString(row.submittedbyid) ?? string.Empty,
+        SubmittedByName = Convert.ToString(row.submittedbyname),
+        AssignedHelpdeskId = Convert.ToString(row.assignedhelpdeskid),
+        AssignedHelpdeskName = Convert.ToString(row.assignedhelpdeskname),
+        SubmittedAt = submittedAt,
+        SlaDueAt = TicketSla.GetDueAt(submittedAt, priority),
+        SlaBreached = TicketSla.IsBreached(submittedAt, priority),
+        ResolvedAt = (DateTime?)row.resolvedat,
+        ClosedAt = (DateTime?)row.closedat,
+        LastUpdatedAt = (DateTime)row.lastupdatedat,
+        Solution = Convert.ToString(row.solution)
+        };
+    }
 
     private static string ChartColor(string label, int index)
     {

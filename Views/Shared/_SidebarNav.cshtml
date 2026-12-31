@@ -1,0 +1,47 @@
+﻿@using C300.Submissions
+
+<!-- Sidebar navigation partial — rendered inside _Layout sidebar -->
+<nav aria-label="Main">
+    <a asp-controller="Dashboard" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Dashboard" ? "active" : "")">
+        <i class="bi bi-speedometer2"></i> Dashboard
+    </a>
+
+    <h6>Tickets</h6>
+    <a asp-controller="Ticket" asp-action="TicketIndex" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "TicketIndex" ? "active" : "")">
+        <i class="bi bi-inbox"></i> My Tickets
+    </a>
+    <a asp-controller="Ticket" asp-action="CreateTicket" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "CreateTicket" ? "active" : "")">
+        <i class="bi bi-plus-circle"></i> New Ticket
+    </a>
+
+    @if (User.IsInRole("helpdesk") || User.IsInRole("admin"))
+    {
+        <h6>Helpdesk</h6>
+        <a asp-controller="Chart" asp-action="Status" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Chart" ? "active" : "")">
+            <i class="bi bi-bar-chart"></i> Analytics
+        </a>
+        <a asp-controller="Account" asp-action="LeaveRequests" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "LeaveRequests" ? "active" : "")">
+            <i class="bi bi-calendar3"></i> Absences
+        </a>
+    }
+
+    <a asp-controller="Account" asp-action="Notifications" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "Notifications" ? "active" : "")">
+            <i class="bi bi-bell"></i> Notifications
+        </a>
+
+    <h6>Support</h6>
+    <a asp-controller="Faq" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Faq" ? "active" : "")">
+        <i class="bi bi-question-circle"></i> FAQ
+    </a>
+
+    @if (User.IsInRole("admin"))
+    {
+        <h6>Administration</h6>
+        <a asp-controller="Account" asp-action="UsersV2" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "UsersV2" ? "active" : "")">
+            <i class="bi bi-people"></i> Users
+        </a>
+        <a asp-controller="Account" asp-action="CreateNotificationForm" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "CreateNotificationForm" ? "active" : "")">
+            <i class="bi bi-megaphone"></i> Create Notification
+        </a>
+    }
+</nav>

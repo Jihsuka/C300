@@ -1,0 +1,42 @@
+@model C300.Models.NotificationForm
+@{
+    ViewData["Title"] = "Create Notification";
+}
+
+<div class="row">
+    <div class="col-md-3">
+        <partial name="_SidebarNav" />
+    </div>
+    <div class="col-md-9">
+        <h1 class="h3">Create Notification</h1>
+        <form asp-action="CreateNotificationForm" method="post">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <div class="mb-3">
+                <label asp-for="Title" class="form-label"></label>
+                <input asp-for="Title" class="form-control" />
+                <span asp-validation-for="Title" class="text-danger"></span>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Body" class="form-label"></label>
+                <textarea asp-for="Body" class="form-control" rows="4"></textarea>
+                <span asp-validation-for="Body" class="text-danger"></span>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="StartsAt" class="form-label"></label>
+                    <input asp-for="StartsAt" class="form-control" type="datetime-local" />
+                    <span asp-validation-for="StartsAt" class="text-danger"></span>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="ExpiresAt" class="form-label"></label>
+                    <input asp-for="ExpiresAt" class="form-control" type="datetime-local" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label asp-for="PinPriority" class="form-label"></label>
+                <input asp-for="PinPriority" class="form-control" type="number" min="0" max="100" />
+            </div>
+            <button type="submit" class="btn btn-primary">Post to all users</button>
+        </form>
+    </div>
+</div>

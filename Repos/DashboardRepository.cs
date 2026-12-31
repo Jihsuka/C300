@@ -1,4 +1,4 @@
-using C300.Models;
+﻿using C300.Models;
 using C300.Repos;
 using C300.Submissions;
 using C300.Utils;
@@ -17,8 +17,9 @@ public class DashboardRepository
     public async Task<DashboardStats> GetStatsAsync(CancellationToken cancellationToken = default)
     {
         var startOfToday = DateTime.UtcNow.Date;
+        var stats = new DashboardStats();
 
-        var stats = await Db.QueryFirstOrDefaultAsync<DashboardStats>(
+        var row = await Db.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT
                 COUNT(*) FILTER (WHERE STATUS IN ('Submitted', 'Open', 'Pending'))::int AS OpenTickets,
                 COUNT(*) FILTER (WHERE STATUS = 'Pending')::int AS PendingTickets,
@@ -45,6 +46,20 @@ public class DashboardRepository
             new { Start = startOfToday },
             cancellationToken);
 
+        if (row is not null)
+        {
+            stats.OpenTickets = Convert.ToInt32(row.opentickets ?? 0);
+            stats.PendingTickets = Convert.ToInt32(row.pendingtickets ?? 0);
+            stats.ResolvedToday = Convert.ToInt32(row.resolvedtoday ?? 0);
+            stats.ClosedToday = Convert.ToInt32(row.closedtoday ?? 0);
+            stats.TotalActiveUsers = Convert.ToInt32(row.totalactiveusers ?? 0);
+            stats.AvailableHelpdesk = Convert.ToInt32(row.availablehelpdesk ?? 0);
+            stats.UnassignedTickets = Convert.ToInt32(row.unassignedtickets ?? 0);
+            stats.TotalTicketsAllTime = Convert.ToInt32(row.totalticketsalltime ?? 0);
+            stats.AvgResolutionTimeHours = Convert.ToDouble(row.avgresolutiontimehours ?? 0);
+            stats.CriticalOpen = Convert.ToInt32(row.criticalopen ?? 0);
+        }
+
         stats.ByPriority = await GroupCountsAsync<ThreatLevel>(
             "SELECT PRIORITY AS Label, COUNT(*) AS Value FROM Ticket GROUP BY PRIORITY",
             label => Enum.Parse<ThreatLevel>(label, ignoreCase: true),
@@ -67,10 +82,10 @@ public class DashboardRepository
             cancellationToken: cancellationToken);
 
         var counts = new Dictionary<DateTime, int>();
-        foreach (var row in recent)
+        foreach (var recentRow in recent)
         {
-            var date = DateTime.SpecifyKind(Convert.ToDateTime(row.Date), DateTimeKind.Utc).Date;
-            counts[date] = Convert.ToInt32(row.Value);
+            var date = DateTime.SpecifyKind(Convert.ToDateTime(recentRow.date), DateTimeKind.Utc).Date;
+            counts[date] = Convert.ToInt32(recentRow.value);
         }
 
         stats.Last14DaysTicketCounts = Enumerable.Range(0, 14)
@@ -191,8 +206,8 @@ public class DashboardRepository
 
         foreach (var row in rows)
         {
-            var label = Convert.ToString(row.Label) ?? string.Empty;
-            result[parse(label)] = Convert.ToInt32(row.Value);
+            var label = Convert.ToString(row.label) ?? string.Empty;
+            result[parse(label)] = Convert.ToInt32(row.value);
         }
 
         return result;

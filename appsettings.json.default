@@ -1,0 +1,19 @@
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "CHANGE_ME_PRODUCTION"
+  },
+  "EmailSettings": {
+    "OutlookID": "",
+    "OutlookPW": "",
+    "OutgoingServer": "smtp-mail.outlook.com",
+    "OutgoingPort": 587
+  },
+  "PasswordReset": {
+    "TokenExpiryMinutes": 30,
+    "BaseUrl": "https://your-domain.com"
+  },
+  "Site": {
+    "Name": "IT Helpdesk",
+    "SupportEmail": "rp_ithelpdesk_fyp0072@outlook.com"
+  }
+}

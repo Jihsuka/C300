@@ -91,6 +91,12 @@ StyleCopReport.xml
 *.tmp_proj
 *_wpftmp.csproj
 *.log
+TicketAttachments/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.bak
 *.vspscc
 *.vssscc
 .builds

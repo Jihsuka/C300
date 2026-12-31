@@ -1,4 +1,4 @@
-using C300.Models;
+﻿using C300.Models;
 using C300.Repos;
 using C300.Submissions;
 using Microsoft.AspNetCore.Authorization;
@@ -20,12 +20,12 @@ public class DashboardController : Controller
     [HttpGet("")]
     public async Task<IActionResult> Index(CancellationToken ct)
     {
-        if (User.IsInRole(nameof(AppRole.Admin)))
+        if (User.IsInRole("admin"))
         {
             var stats = await _repo.GetStatsAsync(ct);
             return View("AdminDashboard", stats);
         }
-        else if (User.IsInRole(nameof(AppRole.Helpdesk)))
+        else if (User.IsInRole("helpdesk"))
         {
             var data = await _repo.GetHelpdeskStatsAsync(
                 User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "", ct);

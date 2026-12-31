@@ -1,0 +1,55 @@
+@model List<C300.Models.LeaveRequest>
+@using C300.Submissions
+@{
+    ViewData["Title"] = "Leave Requests";
+}
+
+<div class="row">
+    <div class="col-md-3">
+        <partial name="_SidebarNav" />
+    </div>
+    <div class="col-md-9">
+        <h1 class="h3">Leave Requests</h1>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Submitted by</th>
+                        <th>From</th>
+                        <th>To</th>
+                        <th>Reason</th>
+                        <th>Status</th>
+                        <th>Review</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var leave in Model)
+                {
+                    <tr>
+                        <td>@leave.Pid</td>
+                        <td>@leave.SubmittedById</td>
+                        <td>@leave.From.ToString("yyyy-MM-dd")</td>
+                        <td>@leave.To.ToString("yyyy-MM-dd")</td>
+                        <td>@leave.Reason</td>
+                        <td>@leave.Status</td>
+                        <td>
+                            <form asp-action="ReviewLeave" method="post" class="d-flex gap-1">
+                                <input type="hidden" name="id" value="@leave.Pid" />
+                                <select name="status" class="form-select form-select-sm" style="width: 11rem;">
+                                    <option value="Pending" selected="@(leave.Status == LeaveStatus.Pending)">Pending</option>
+                                    <option value="Approved" selected="@(leave.Status == LeaveStatus.Approved)">Approved</option>
+                                    <option value="Rejected" selected="@(leave.Status == LeaveStatus.Rejected)">Rejected</option>
+                                    <option value="Cancelled" selected="@(leave.Status == LeaveStatus.Cancelled)">Cancelled</option>
+                                </select>
+                                <input name="notes" class="form-control form-select-sm" style="width: 12rem;" placeholder="Notes" />
+                                <button type="submit" class="btn btn-sm btn-primary">Update</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

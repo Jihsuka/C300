@@ -1,47 +1,44 @@
-﻿@model AdHocModel
-
+﻿@model List<C300.Models.Notification>
 @{
-    Layout = "_Ticket";
+    ViewData["Title"] = "Notifications";
 }
 
-
-
-<div class="container">
-
-    <div class="my-3">
-        <h2>Reset Password</h2>
+<div class="row">
+    <div class="col-md-3">
+        <partial name="_SidebarNav" />
     </div>
-
-    <form method="post" asp-controller="Account" asp-action="Notifications">
-
-        <div class="col-md-5 mb-3 form-floating">
-            <input type="text" asp-for="Title" class="form-control"
-                   placeholder="Title" />
-            <label asp-for="Title">Enter title: </label>
-            <span asp-validation-for="Title" class="text-danger"></span>
-        </div>
-
-        <div class="col-md-4 mb-3 form-floating">
-            <textarea asp-for="NotifDesc" class="form-control"
-                      placeholder="NotifDesc"></textarea>
-            <label asp-for="NotifDesc">Enter description: </label>
-            <span asp-validation-for="NotifDesc" class="text-danger"></span>
-        </div>
-
-
-        <div class="col-md-4 mb-3 form-floating">
-            <input asp-for="NotifDate" class="form-control" type="date" />
-            <label asp-for="NotifDate">Target Date: </label>
-            <span asp-validation-for="NotifDate" class="text-danger"></span>
-        </div>
-
-        <div class="mb-3 text-danger">
-            @ViewData["Message"]
-        </div>
-
-        <div class="col-auto mb-3">
-            <button class="btn btn-primary" type="submit">Submit</button>
-        </div>
-    </form>
-
+    <div class="col-md-9">
+        <h1 class="h3">Notifications</h1>
+        @if (Model.Count == 0)
+        {
+            <div class="alert alert-info">No notifications.</div>
+        }
+        else
+        {
+            foreach (var notification in Model)
+            {
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <h2 class="h5 mb-1">@notification.Title</h2>
+                            <small class="text-muted">@notification.CreatedAt.ToString("g")</small>
+                        </div>
+                        <p class="mb-2">@notification.Body</p>
+                        <p class="mb-1">
+                            <span class="badge bg-secondary">@notification.Type</span>
+                            @(notification.IsRead ? "Read" : "Unread")
+                            @(notification.ExpiresAt.HasValue ? $" · Expires {notification.ExpiresAt.Value:yyyy-MM-dd HH:mm}" : "")
+                        </p>
+                        @if (!notification.IsRead)
+                        {
+                            <form asp-action="MarkNotificationRead" method="post">
+                                <input type="hidden" name="id" value="@notification.Pid" />
+                                <button type="submit" class="btn btn-sm btn-outline-primary">Mark as read</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </div>
 </div>

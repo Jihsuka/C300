@@ -1,7 +1,8 @@
-[README.md](https://github.com/user-attachments/files/25894286/README.md)
 # 🎫 C300 — IT Helpdesk Ticketing System
 
-> A full-stack IT support portal built with **ASP.NET Core MVC**, **Razor (CSHTML)**, and **Microsoft Azure SQL**. Enables students and staff to log IT support tickets, track their progress, and receive resolutions — with a dedicated admin and helpdesk management layer.
+A full-stack IT support portal built with **ASP.NET Core MVC**, **Razor (CSHTML)**, and **PostgreSQL**. Students and staff can log IT support tickets, track their progress, and receive resolutions, with an admin/helpdesk management layer.
+
+> Migration status: the runtime data path is **PostgreSQL** (`c300`, Npgsql/Dapper). The original SQL Server helpers and schema remain in the tree as legacy/reference code; the current app routes and repositories use PostgreSQL. `DBfinal.txt` is the old SQL Server script and is not used by the current runtime.
 
 ---
 
@@ -15,21 +16,26 @@
 - [Getting Started](#-getting-started)
 - [Test Accounts](#-test-accounts)
 - [Project Structure](#-project-structure)
+- [Security Notes](#-security-notes)
 - [Known Limitations](#-known-limitations)
+- [Authors](#-authors)
 
 ---
 
 ## ✨ Features
 
-- 🔐 **Cookie-based authentication** with role-based access control (Admin / Helpdesk / User)
-- 🎫 **Full ticket lifecycle** — Submit → Assign → Pending → Resolved → Close
-- 🤖 **Auto-assignment algorithm** — randomly assigns available helpdesk staff on ticket creation, respecting leave schedules
-- 📊 **Analytics dashboard** — pie and bar charts for ticket status and category breakdown (Default / Monthly / Quarterly / Yearly)
-- ❓ **FAQ system** — admins can create, edit, delete FAQs; all users can browse
-- 📅 **Leave of Absence (LOA)** — helpdesk staff submit leave; system excludes on-leave staff from ticket assignments
-- 📢 **Ad-Hoc Notifications** — admins broadcast system announcements visible on the home dashboard
-- 📧 **Email integration** — registration welcome emails and password reset links via Outlook SMTP
-- 🔍 **DataTables** — searchable, sortable, paginated tables across all list views
+- 🔐 **Cookie-based authentication** with role-based access control (Admin / Helpdesk / User) and BCrypt password hashing for new passwords.
+- 🎫 **Full ticket lifecycle** — Submit → Open → Pending → Resolved → Closed, with an enforced transition table.
+- 💬 **Comments and attachments** — public/internal comments, file uploads with type/size limits, and per-ticket history.
+- 📎 **Ticket history** — status changes, assignments, comments, and resolutions are recorded.
+- 🤖 **Least-loaded assignment** — new tickets are assigned to the available helpdesk member with the fewest open tickets, excluding staff on leave.
+- ⏱️ **SLA visibility** — priority-based response targets (Critical 1h, High 4h, Medium 8h, Low 24h) are shown as due/overdue on ticket lists and detail pages. This is display/visibility, not automated escalation.
+- 📅 **Leave of Absence (LOA)** — helpdesk staff submit leave; admins approve/reject; on-leave staff are excluded from assignment.
+- 📢 **Notifications** — admin announcements, ticket updates, leave decisions, and assignment notices; users can mark notifications read.
+- 🔑 **Password reset tokens** — hashed, single-use, expiring tokens; the reset flow is wired end to end.
+- ❓ **FAQ system** — admins can create/edit/delete FAQs; all users can browse.
+- 📊 **Analytics dashboard** — status/category charts and helpdesk workload.
+- 📧 **Email integration** — optional SMTP email for welcome/reset notifications. Without SMTP configuration the local dev flow shows a reset link on screen instead of sending mail.
 
 ---
 
@@ -37,116 +43,64 @@
 
 | Layer | Technology |
 |---|---|
-| Framework | ASP.NET Core MVC (.NET 7) |
+| Framework | ASP.NET Core MVC (.NET 8) |
 | Frontend | Razor (CSHTML), Bootstrap 5, jQuery |
 | Charts | Chart.js |
 | Tables | DataTables.js |
 | Backend | C# |
-| Database | Microsoft SQL Server (Azure SQL) |
+| Database | PostgreSQL (Npgsql + Dapper) |
 | Auth | ASP.NET Cookie Authentication + Claims |
-| Email | Outlook SMTP via `System.Net.Mail` |
+| Tests | xUnit (`C300.Tests`) |
+| Email | Optional SMTP via `System.Net.Mail` |
 
 ---
 
 ## 🏗 System Architecture
 
-This project follows the **MVC (Model-View-Controller)** pattern:
+The app follows MVC with a repository/data-access layer:
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│                      Browser (Client)                      │
-└──────────────────────────┬─────────────────────────────────┘
-                           │ HTTP Request
-                           ▼
-┌────────────────────────────────────────────────────────────┐
-│                   ASP.NET Core MVC App                     │
-│                                                            │
-│  ┌──────────────┐   ┌─────────────────┐   ┌────────────┐  │
-│  │  Controllers │──▶│     Models      │──▶│   Views    │  │
-│  │              │   │  (Validation)   │   │  (CSHTML)  │  │
-│  │  Account     │   │  TicketModel    │   │  Ticket/   │  │
-│  │  Ticket      │   │  UserModel      │   │  Account/  │  │
-│  │  Faq         │   │  LeaveModel     │   │  Faq/      │  │
-│  │  Chart       │   │  FaqModel       │   │  Chart/    │  │
-│  └──────┬───────┘   │  AdHocModel     │   └────────────┘  │
-│         │           └─────────────────┘                    │
-│  ┌──────▼──────────────────────────┐                       │
-│  │             Utils               │                       │
-│  │   DBUtl    EmailUtl  ValidUtil  │                       │
-│  └──────┬──────────────────────────┘                       │
-└─────────┼──────────────────────────────────────────────────┘
-          │ SQL Queries
-          ▼
-┌──────────────────────────┐
-│    Microsoft Azure SQL   │
-│  ITuser  │  Ticket       │
-│  FAQ     │  Leave        │
-│  Adhoc   │               │
-└──────────────────────────┘
+Browser (Client)
+   │ HTTP
+   ▼
+ASP.NET Core MVC (C300)
+   ├── Controllers (Account, Ticket, Dashboard, Chart, FAQ, Home)
+   ├── Models / ViewModels
+   ├── Repos (TicketRepository, TicketCommentRepository, TicketAttachmentRepository,
+   │         TicketHistoryRepository, LeaveRepository, NotificationRepository,
+   │         PasswordResetTokenRepository, UserRepository, FaqRepository)
+   └── Db (Npgsql connection + Dapper)
+   │
+   ▼
+PostgreSQL: ituser, ticket, ticketcomment, ticketattachment, tickethistory,
+leave, notification, usernotification, passwordresettoken, faq, adhoc
 ```
 
-**Role-based navigation** — the shared `_Ticket.cshtml` layout dynamically renders one of four nav partials based on the authenticated user's role:
+**Role-based navigation** — `_SidebarNav.cshtml` renders the links for the authenticated role; the ticket controllers enforce `admin`, `helpdesk`, or user-scoped access.
 
-```
-_Ticket.cshtml
-├── TicketAdminNav.cshtml     (admin)
-├── TicketHelpdeskNav.cshtml  (helpdesk)
-├── TicketUserNav.cshtml      (user)
-└── TicketGuestNav.cshtml     (not logged in)
-```
+The legacy SQL Server code (`DBUtl`, old `AccountController`/ticket helpers, `DBfinal.txt`) is retained for reference and does not back the current PostgreSQL routes.
 
 ---
 
 ## 🗄 Database Schema
 
-```
-ITuser
-──────────────────────────────────────────────────────
-Pid           INT IDENTITY  PRIMARY KEY
-UserId        VARCHAR(8)    NOT NULL
-UserPw        VARBINARY(50) NOT NULL   ← SHA1 hashed
-MobileNo      VARCHAR(8)    NOT NULL
-Email         VARCHAR(50)   NOT NULL
-UserRole      VARCHAR(10)   NOT NULL   ← 'admin' | 'helpdesk' | 'user'
-School        VARCHAR(3)    NOT NULL
-LastLogin     DATE
-IsAvailable   BIT                      ← helpdesk availability flag
+Current PostgreSQL tables (full DDL/seed: [`scripts/setup.sql`](scripts/setup.sql)):
 
-Ticket
-──────────────────────────────────────────────────────
-Pid           INT IDENTITY  PRIMARY KEY
-Title         VARCHAR(50)   NOT NULL
-Reason        VARCHAR(200)  NOT NULL
-Threat        VARCHAR(10)   NOT NULL   ← 'High' | 'Medium' | 'Low'
-Category      VARCHAR(20)   NOT NULL   ← 'Hardware' | 'Software' | 'Service request' | 'Others'
-Condition     VARCHAR(8)    NOT NULL   ← 'Submit' | 'Pending' | 'Resolved' | 'Close'
-Submission    INT           NOT NULL   ← submitting user's ID
-DateTime      DATETIME      NOT NULL
-Assigned      VARCHAR(8)    NOT NULL   ← assigned helpdesk's UserId
-Solution      VARCHAR(2000) NOT NULL
+| Table | Purpose | Key columns |
+|---|---|---|
+| `ituser` | Accounts/roles | `userid`, `userpw` (BCrypt hash), `email`, `userrole`, `isavailable`, `mustchangepassword`, `isaccountlocked` |
+| `ticket` | Tickets | `pid`, `title`, `description`, `category`, `priority`, `status`, `submittedbyid`, `submittedat`, `assignedto`, `solution`, `resolvedat`, `closedat`, `lastupdatedat` |
+| `ticketcomment` | Comments | `ticketid`, `authorid`, `authorname`, `authorrole`, `body`, `postedat`, `isinternal` |
+| `ticketattachment` | Attachments metadata | `ticketid`, `filename`, `storedfilename`, `contenttype`, `sizebytes`, `uploadedbyid`, `uploadedat` |
+| `tickethistory` | Status/assignment history | `ticketid`, `changedbyid`, `fromstatus`, `tostatus`, `notes`, `solution`, `changedat` |
+| `leave` | Leave requests | `submittedbyid`, `leavestartdate`, `leaveenddate`, `reason`, `status`, `reviewedbyid`, `reviewnotes`, `submittedat`, `reviewedat` |
+| `notification` | Announcements | `type`, `title`, `body`, `relatedticketid`, `pinpriority`, `startsat`, `expiresat`, `isactive`, `createdbyid` |
+| `usernotification` | Per-user notification delivery | `notificationid`, `userid`, `status`, `readat`, `deliveredat` |
+| `passwordresettoken` | Reset tokens | `email`, `tokenhash`, `expiresat`, `isused`, `usedbyip` |
+| `faq` | FAQ entries | `faqtitle`, `faqdescription`, `faqanswer` |
+| `adhoc` | Legacy ad-hoc notices | `title`, `notifdate`, `notifdesc` |
 
-FAQ
-──────────────────────────────────────────────────────
-FaqID         INT IDENTITY  PRIMARY KEY
-FaqTitle      VARCHAR(50)   NOT NULL
-FaqDescription VARCHAR(150) NOT NULL
-FaqAnswer     VARCHAR(150)  NOT NULL
-
-Leave
-──────────────────────────────────────────────────────
-LeaveID       INT IDENTITY  PRIMARY KEY
-LeaveStartDate DATETIME
-LeaveEndDate   DATETIME
-Reason        VARCHAR(50)   NOT NULL
-SubmittedBy   VARCHAR(8)    NOT NULL   ← helpdesk UserId
-
-Adhoc
-──────────────────────────────────────────────────────
-ID            INT IDENTITY  PRIMARY KEY
-Title         VARCHAR(200)
-NotifDate     DATE
-NotifDesc     VARCHAR(1000) NOT NULL
-```
+The old SQL Server schema (`DBfinal.txt`, `ITuser/Ticket/FAQ/Leave/Adhoc`) is legacy and is not the current runtime schema.
 
 ---
 
@@ -154,9 +108,9 @@ NotifDesc     VARCHAR(1000) NOT NULL
 
 | Role | Access |
 |---|---|
-| **Admin** | Full access — manage users, all tickets, charts, FAQs, notifications, leave records |
-| **Helpdesk** | View/update assigned tickets, add solutions, manage own leave, view charts and FAQs |
-| **User** | Submit tickets, view own ticket status and solutions, browse FAQs |
+| **Admin** | Full access — manage users, all tickets, charts, FAQs, notifications, leave review |
+| **Helpdesk** | View/update assigned tickets, add solutions/comments, manage own leave, view charts/FAQs |
+| **User** | Submit tickets, view own ticket status/comments/solutions, browse FAQs, submit leave, view notifications |
 | **Guest** | Register an account, request a password reset only |
 
 ---
@@ -165,65 +119,67 @@ NotifDesc     VARCHAR(1000) NOT NULL
 
 ### Prerequisites
 
-- [.NET 7 SDK](https://dotnet.microsoft.com/download/dotnet/7.0)
-- Microsoft SQL Server (local) or an Azure SQL database
-- Visual Studio 2022 or VS Code with the C# extension
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- PostgreSQL 14+ (the development DB used here is PostgreSQL)
+- psql (for applying the schema/seed)
 
-### 1. Clone the repository
+### 1. Clone / open the repository
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/C300.git
 cd C300
 ```
 
-### 2. Set up the database
-
-Run the included schema and seed script against your SQL Server instance:
+### 2. Create the database and apply the schema/seed
 
 ```bash
-sqlcmd -S YOUR_SERVER -d YOUR_DATABASE -i DBfinal.txt
+createdb c300
+psql -d c300 -f scripts/setup.sql
 ```
 
-This creates all 5 tables and seeds sample users and ticket data.
+`scripts/setup.sql` creates the PostgreSQL tables and seeds the test accounts. If the database already exists and you only want to reset it, back it up first: the setup script drops/creates objects.
 
-### 3. Configure connection string and email
+### 3. Configure the connection string
 
-Edit `appsettings.json`:
-
-```json
-{
-  "ConnectionStrings": {
-    "DefaultConnection": "Server=YOUR_SERVER;Database=YOUR_DB;User Id=YOUR_USER;Password=YOUR_PASSWORD;"
-  },
-  "EmailSettings": {
-    "OutlookID": "your-email@outlook.com",
-    "OutlookPW":  "your-app-password"
-  }
-}
-```
-
-> ⚠️ **Never commit `appsettings.json` with real credentials.** Use `appsettings.Development.json` locally, and ensure your `.gitignore` excludes it.
-
-### 4. Run the application
+The development connection string is in `appsettings.Development.json` (local PostgreSQL). For any shared/real environment, use user-secrets or environment variables instead of committing credentials:
 
 ```bash
-dotnet run
+dotnet user-secrets init --project C300.csproj
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=c300;Username=c300;Password=YOUR_PASSWORD" --project C300.csproj
 ```
 
-Navigate to `https://localhost:5001` (or the port shown in your terminal).
+The current local development values use a local placeholder/seed password; replace them before deployment.
+
+### 4. Run the app
+
+```bash
+dotnet run --project C300.csproj --urls http://localhost:5275
+```
+
+Open `http://localhost:5275`.
+
+### 5. Run the tests
+
+```bash
+dotnet test C300.Tests/C300.Tests.csproj
+```
+
+The suite covers the ticket state machine, SLA targets/breaches, and least-loaded assignment.
 
 ---
 
 ## 🔑 Test Accounts
 
+> These are seeded demo credentials. Change/rotate them before any non-local use.
+
 | User ID | Password | Role |
 |---|---|---|
 | `22019137` | `password` | User |
-| `21019209` | `1029384756` | Admin |
+| `21019209` | `password` | Admin |
 | `21041616` | `tianhao` | Helpdesk |
 | `21019206` | `FYP0072` | Helpdesk |
 
-> Remove or change these before deploying anywhere public.
+The previous README listed `1029384756` for the admin; that value is no longer the working local seed password.
 
 ---
 
@@ -232,58 +188,60 @@ Navigate to `https://localhost:5001` (or the port shown in your terminal).
 ```
 C300/
 ├── Controllers/
-│   ├── AccountController.cs   ← Auth, users, LOA, notifications
-│   ├── TicketController.cs    ← Ticket CRUD + helpdesk assignment algorithm
-│   ├── FaqController.cs       ← FAQ CRUD
-│   ├── ChartController.cs     ← Analytics data collection
-│   └── HomeController.cs
-├── Models/
-│   ├── TicketModel.cs
-│   ├── UserModel.cs
-│   ├── LeaveModel.cs
-│   ├── LoginModel.cs
-│   ├── AdminModel.cs
-│   ├── FaqModel.cs
-│   └── AdHocModel.cs
+│   ├── AccountController.cs    ← auth, users, leave, notifications, password reset
+│   ├── TicketController.cs     ← tickets, assignment, comments, attachments, status
+│   ├── DashboardController.cs  ← dashboard data
+│   ├── ChartController.cs      ← chart data
+│   ├── FaqController.cs        ← FAQ CRUD
+│   └── Homecontroller.cs
+├── Models/                     ← ticket/leave/notification/forms/view models
+├── Repos/                      ← PostgreSQL repositories (Dapper/Npgsql)
+├── Submissions/                ← enums, ticket workflow, assignment service
+├── Utils/                      ← Db, TicketSla, PasswordHasher, EmailService, etc.
 ├── Views/
-│   ├── Shared/
-│   │   ├── _Ticket.cshtml             ← Main layout with role-based nav
-│   │   ├── TicketAdminNav.cshtml
-│   │   ├── TicketHelpdeskNav.cshtml
-│   │   ├── TicketUserNav.cshtml
-│   │   └── TicketGuestNav.cshtml
-│   ├── Account/               ← Login, Register, LOA, Reset Password, Users
-│   ├── Ticket/                ← Index, Create, Update, Solution
-│   ├── Faq/                   ← Faq list, FaqDesc, Create, Edit
-│   └── Chart/                 ← Summary (pie/bar charts)
-├── Utils/
-│   ├── DBUtl.cs               ← Database helper (GetTable, GetList, ExecSQL)
-│   ├── EmailUtl.cs            ← Outlook SMTP email helper
-│   └── ValidUtil.cs           ← Custom DateGreaterThan validation attribute
-├── wwwroot/                   ← Static assets (Bootstrap, jQuery, DataTables)
-├── DBfinal.txt                ← Full SQL schema + seed data
-├── Program.cs                 ← App setup, auth config, routing
-└── appsettings.json           ← Connection string + email config
+│   ├── Account/                ← login/register/leave/notifications/reset/users
+│   ├── Ticket/                 ← index/create/detail/solution
+│   ├── Dashboard/ / Faq/ / Chart/
+│   └── Shared/
+├── C300.Tests/                 ← xUnit tests (workflow, assignment, SLA)
+├── scripts/setup.sql           ← PostgreSQL schema/seed
+├── appsettings.json            ← local/default configuration (no production secrets)
+├── appsettings.Development.json← local development configuration
+└── DBfinal.txt                 ← legacy SQL Server schema (not used by the runtime)
 ```
+
+---
+
+## 🔒 Security Notes
+
+- Passwords are hashed with BCrypt for new/reset passwords. The legacy SQL Server seed/`DBfinal.txt` uses SHA1 only for the old schema/reference path.
+- Password reset tokens are stored as hashes, are single-use, and expire; the reset form requires the token/email.
+- Cookie authentication, authorization role checks, and antiforgery tokens are used on the current ticket/leave/notification/reset flows.
+- Attachments are validated by type/size and stored under `TicketAttachments/`; they are served through the application, not as predictable public files.
+- The local development app is served over HTTP. Use HTTPS, HSTS, secure cookie flags, and a reverse proxy before any public deployment.
+- Do not commit real credentials. Use `dotnet user-secrets`/environment variables; the committed `appsettings*.json` contain local/placeholder values.
+- The package `System.Data.SqlClient` 4.8.5 still raises a high-severity NuGet advisory because the legacy SQL Server code references it. The PostgreSQL runtime uses Npgsql, but replace/remove the legacy dependency before production and run `dotnet list package --vulnerable`.
+- SMTP is optional. Without credentials, the password-reset flow displays a development reset link rather than sending mail. Do not expose that link in production.
+
+See [`SECURITY.md`](SECURITY.md) for the detailed security notes and residual risks.
 
 ---
 
 ## ⚠️ Known Limitations
 
-These are recognised areas for improvement if taken to production:
-
 | Area | Current State | Recommended Improvement |
 |---|---|---|
-| **Password hashing** | SHA1 (weak by modern standards) | Use ASP.NET Identity with PBKDF2 / bcrypt |
-| **Credentials in config** | Connection string and email password stored in `appsettings.json` | Use Azure Key Vault or environment variables |
-| **Password reset link** | Hardcoded to `localhost:19011` | Generate a dynamic token-based reset URL |
-| **No email on ticket update** | Users are not notified when their ticket is resolved | Trigger `EmailUtl.SendEmail()` on status change to `Resolved` |
-| **No file attachments** | Tickets cannot include screenshots or log files | Add `IFormFile` upload handling |
-| **HTTPS not enforced** | HTTP allowed in development | Add `app.UseHttpsRedirection()` in `Program.cs` |
+| Legacy SQL Server paths | Old `DBUtl`/schema/helpers remain and `System.Data.SqlClient` 4.8.5 has a known advisory | Remove/isolate legacy paths; migrate to `Microsoft.Data.SqlClient` or drop the package |
+| SMTP | Optional; local dev shows a reset link when no mail is configured | Configure a real SMTP relay/app password and remove the demo link in production |
+| TLS/transport | Local HTTP; HTTPS redirection/HSTS not enforced in the dev profile | Enforce HTTPS, HSTS, secure cookies, and a reverse proxy |
+| SLA | Targets are displayed; there is no automatic escalation/closure policy | Add escalation/notification jobs and tests if SLA enforcement is required |
+| Attachments | Stored locally under `TicketAttachments/`; no virus scanning/object storage | Add malware scanning, object storage, retention, and access controls |
+| Test credentials | Seeded demo accounts/passwords | Rotate/seed per environment; remove demo accounts |
+| Production hardening | This is a local/helpdesk prototype | Add rate limiting, audit logging, backups, monitoring, and a proper deployment pipeline |
 
 ---
 
 ## 👨‍💻 Authors
 
--Marcus Tan, 2024 (Student)
--Marcus Tan, 2024 - 2026 (Graduate)
+- Marcus Tan, 2024 (Student)
+- Marcus Tan, 2024 - 2026 (Graduate)

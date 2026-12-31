@@ -1,0 +1,23 @@
+@model C300.Models.TicketResult
+@{
+    Layout = "_Layout";
+}
+
+<h2>#@Model.Pid @Model.Title</h2>
+<form method="post" asp-controller="Ticket" asp-action="UpdateTicketStatus">
+    <input type="hidden" name="TicketId" value="@Model.Pid" />
+    <div class="mb-2">
+        <label>Status</label>
+        <select name="ProposedStatus" class="form-select" asp-items="Html.GetEnumSelectList<C300.Submissions.TicketStatus>()"></select>
+    </div>
+    <div class="mb-2">
+        <label>Solution</label>
+        <textarea name="ProposedSolution" class="form-control" rows="4">@Model.Solution</textarea>
+    </div>
+    <div class="mb-2">
+        <label>Comment</label>
+        <textarea name="Comment" class="form-control" rows="2"></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Update</button>
+    <a class="btn btn-secondary" asp-controller="Ticket" asp-action="TicketDetail" asp-route-id="@Model.Pid">Cancel</a>
+</form>

@@ -1,4 +1,5 @@
 ﻿using C300.Models;
+using C300.Repos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using RP.SOI.DotNet.Utils;
@@ -7,12 +8,23 @@ namespace C300.Controllers;
 
 public class ChartController : Controller
 {
+    private readonly TicketRepository _tickets;
+
+    public ChartController(TicketRepository tickets)
+    {
+        _tickets = tickets;
+    }
+
     #region Status chart
     [Authorize(Roles = "admin, helpdesk")]
-    public IActionResult Status(string interval)
+    public async Task<IActionResult> Status(string interval, CancellationToken ct)
     {
         ViewData["SelectedInterval"] = interval;
-        DataCollect(1, interval);
+        var data = await _tickets.GetStatusDistributionAsync(interval, ct);
+        ViewData["Labels"] = data.Select(x => x.Label).ToArray();
+        ViewData["Data"] = data.Select(x => x.Value).ToArray();
+        ViewData["Colors"] = data.Select(x => x.Color).ToArray();
+        ViewData["Legend"] = "Tickets by status";
         ViewData["Chart"] = "pie";
         ViewData["Title"] = "Status";
         ViewData["ShowLegend"] = "true";
@@ -22,9 +34,13 @@ public class ChartController : Controller
 
     #region Category chart
     [Authorize(Roles = "admin, helpdesk")]
-    public IActionResult Category(string interval)
+    public async Task<IActionResult> Category(string interval, CancellationToken ct)
     {
-        DataCollect(2, interval);
+        var data = await _tickets.GetCategoryDistributionAsync(interval, ct);
+        ViewData["Labels"] = data.Select(x => x.Label).ToArray();
+        ViewData["Data"] = data.Select(x => x.Value).ToArray();
+        ViewData["Colors"] = data.Select(x => x.Color).ToArray();
+        ViewData["Legend"] = "Tickets by category";
         ViewData["Chart"] = "bar";
         ViewData["Title"] = "Category";
         ViewData["ShowLegend"] = "false";

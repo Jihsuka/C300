@@ -1,8 +1,13 @@
 using C300.Models;
+using C300.Repos;
+using C300.Submissions;
+using C300.Utils;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using RP.SOI.DotNet.Utils;
 using System.Data;
 using System.Security.Claims;
@@ -11,6 +16,31 @@ namespace C300.Controllers;
 
 public class AccountController : Controller
 {
+    private readonly UserRepository _users;
+    private readonly PasswordResetTokenRepository _tokens;
+    private readonly NotificationRepository _notifications;
+    private readonly LeaveRepository _leave;
+    private readonly EmailService _email;
+    private readonly IWebHostEnvironment _env;
+    private readonly IConfiguration _config;
+
+    public AccountController(
+        UserRepository users,
+        PasswordResetTokenRepository tokens,
+        NotificationRepository notifications,
+        LeaveRepository leave,
+        EmailService email,
+        IWebHostEnvironment env,
+        IConfiguration config)
+    {
+        _users = users;
+        _tokens = tokens;
+        _notifications = notifications;
+        _leave = leave;
+        _email = email;
+        _env = env;
+        _config = config;
+    }
 
     private const string LOGIN_SQL =
        @"SELECT * FROM ITuser 
@@ -423,7 +453,7 @@ public class AccountController : Controller
             return View("LOA");
         }
 
-        string userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? user.StaffId;
+        string userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
 
         string insert = @"INSERT INTO Leave(LeaveStartDate, LeaveEndDate, Reason, SubmittedBy) VALUES
                           ('{0:yyyy-MM-dd}', '{1:yyyy-MM-dd}', '{2}', '{3}')";
@@ -570,4 +600,282 @@ public class AccountController : Controller
         return RedirectToAction(REDIRECT_ACTN, REDIRECT_CNTR);
     }
     #endregion
-}
+
+            #region Modern account workflow (PostgreSQL)
+
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult LoginV2()
+        {
+            return View("UserLoginV2", new LoginForm());
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> LoginV2(LoginForm form, CancellationToken ct)
+        {
+            if (!ModelState.IsValid)
+                return View("UserLoginV2", form);
+
+            var user = await _users.GetByUserIdAsync(form.UserID, ct);
+            if (user is null || user.IsAccountLocked || !PasswordHasher.Verify(form.Password, user.UserPw))
+            {
+                ModelState.AddModelError(string.Empty, "Invalid User ID or password.");
+                return View("UserLoginV2", form);
+            }
+
+            await _users.UpdateLastLoginAsync(user.UserId, ct);
+
+            var role = user.UserRole.ToString().ToLowerInvariant();
+            var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, user.UserId),
+                new(ClaimTypes.Name, user.Email),
+                new(ClaimTypes.Role, role)
+            };
+            var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+            var principal = new ClaimsPrincipal(identity);
+
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                principal,
+                new AuthenticationProperties { IsPersistent = form.RememberMe });
+
+            if (user.MustChangePassword)
+                TempData["Message"] = "You must change your password after first login. Use Forgot password if needed.";
+            return RedirectToAction("Index", "Dashboard");
+        }
+
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult ForgotPassword()
+        {
+            return View("ForgotPassword", new ForgotPasswordForm());
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ForgotPassword(ForgotPasswordForm form, CancellationToken ct)
+        {
+            if (!ModelState.IsValid)
+                return View("ForgotPassword", form);
+
+            var userId = await _users.GetUserIdByEmailAsync(form.Email, ct);
+            if (string.IsNullOrEmpty(userId))
+            {
+                TempData["Message"] = "If that email is registered, a reset link has been sent.";
+                TempData["MsgType"] = "success";
+                return RedirectToAction("LoginV2");
+            }
+
+            var token = Guid.NewGuid().ToString("N");
+            var hash = PasswordHasher.Hash(token);
+            var expiryMinutes = int.TryParse(_config["PasswordReset:TokenExpiryMinutes"], out var configured) ? configured : 30;
+            if (!await _tokens.CreateAsync(form.Email, hash, expiryMinutes, ct))
+            {
+                TempData["Message"] = "Could not create the reset token.";
+                TempData["MsgType"] = "danger";
+                return View("ForgotPassword", form);
+            }
+
+            var baseUrl = _config["PasswordReset:BaseUrl"] ?? "http://localhost:5275";
+            var resetUrl = $"{baseUrl}/Account/ResetPasswordWithToken?token={Uri.EscapeDataString(token)}&email={Uri.EscapeDataString(form.Email)}";
+            try
+            {
+                await _email.NotifyPasswordResetAsync(form.Email, form.Email, resetUrl, ct);
+            }
+            catch
+            {
+                // Email is best-effort; Development shows the link for local testing.
+            }
+
+            if (_env.IsDevelopment())
+                        {
+                            ViewData["DemoResetLink"] = resetUrl;
+                            TempData["Message"] = "If that email is registered, a reset link has been sent.";
+                            TempData["MsgType"] = "success";
+                            return View("ForgotPassword", form);
+                        }
+
+                        TempData["Message"] = "If that email is registered, a reset link has been sent.";
+                        TempData["MsgType"] = "success";
+                        return RedirectToAction("LoginV2");
+        }
+
+        [AllowAnonymous]
+        [HttpGet]
+        public IActionResult ResetPasswordWithToken(string? token, string? email)
+        {
+            return View("ResetPasswordWithToken", new ResetPasswordForm
+            {
+                Token = token ?? string.Empty,
+                Email = email ?? string.Empty
+            });
+        }
+
+        [AllowAnonymous]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResetPasswordWithToken(ResetPasswordForm form, string? token = null, string? email = null, CancellationToken ct = default)
+                {
+                    if (!ModelState.IsValid)
+                        return View("ResetPasswordWithToken", form);
+
+                    var resetToken = await _tokens.GetValidTokenAsync(
+                                    email ?? form.Email,
+                                    token ?? form.Token,
+                                    ct);
+            if (resetToken is null)
+            {
+                ModelState.AddModelError(string.Empty, "This reset link is invalid or has expired.");
+                return View("ResetPasswordWithToken", form);
+            }
+
+            var hash = PasswordHasher.Hash(form.NewPassword);
+            if (!await _users.UpdatePasswordAsync(form.Email, hash, ct))
+            {
+                ModelState.AddModelError(string.Empty, "Could not update the password.");
+                return View("ResetPasswordWithToken", form);
+            }
+
+            await _tokens.MarkUsedAsync(resetToken.Pid, ct);
+            TempData["Message"] = "Password updated. You can log in now.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("LoginV2");
+        }
+
+        [Authorize(Roles = "admin")]
+        [HttpGet]
+        public async Task<IActionResult> UsersV2(CancellationToken ct)
+        {
+            var users = await _users.GetAllAsync(ct);
+            return View("UsersV2", users);
+        }
+
+        [Authorize(Roles = "admin")]
+        [HttpGet]
+        public IActionResult CreateNotificationForm()
+        {
+            return View("CreateNotificationForm", new NotificationForm());
+        }
+
+        [Authorize(Roles = "admin")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateNotificationForm(NotificationForm form, CancellationToken ct)
+        {
+            if (!ModelState.IsValid)
+                return View("CreateNotificationForm", form);
+
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+            var notification = new Notification
+            {
+                Type = NotificationType.System,
+                Title = form.Title,
+                Body = form.Body,
+                StartsAt = form.StartsAt,
+                ExpiresAt = form.ExpiresAt,
+                PinPriority = form.PinPriority,
+                IsActive = true,
+                CreatedById = userId
+            };
+
+            await _notifications.CreateForAllAsync(notification, ct);
+            TempData["Message"] = "Notification posted to all users.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("Notifications");
+        }
+
+        [Authorize]
+        [HttpGet]
+        public async Task<IActionResult> Notifications(CancellationToken ct)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+            var notifications = await _notifications.GetForUserAsync(userId, ct);
+            return View("Notifications", notifications);
+        }
+
+        [Authorize]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MarkNotificationRead(int id, CancellationToken ct)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+            await _notifications.MarkReadAsync(userId, id, ct);
+            return RedirectToAction("Notifications");
+        }
+
+        [Authorize(Roles = "admin, helpdesk")]
+        [HttpGet]
+        public async Task<IActionResult> LeaveRequests(CancellationToken ct)
+        {
+            var leaves = await _leave.GetAllAsync(ct);
+            return View("LeaveRequests", leaves);
+        }
+
+        [Authorize(Roles = "admin, helpdesk")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ReviewLeave(int id, LeaveStatus status, string? notes, CancellationToken ct)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+            if (!await _leave.UpdateStatusAsync(id, status, userId, notes, ct))
+            {
+                TempData["Message"] = "Leave request could not be updated.";
+                TempData["MsgType"] = "danger";
+                return RedirectToAction("LeaveRequests");
+            }
+
+            TempData["Message"] = "Leave request updated.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("LeaveRequests");
+        }
+
+        [Authorize]
+        [HttpGet]
+        public async Task<IActionResult> MyLeaveRequest(CancellationToken ct)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+            var all = await _leave.GetAllAsync(ct);
+                    var mine = all.Where(leave => leave.SubmittedById == userId).ToList();
+                    return View("MyLeaveRequest", new MyLeaveRequestViewModel { Leaves = mine });
+        }
+
+        [Authorize]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MyLeaveRequest(LeaveRequestForm form, CancellationToken ct)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+            if (!ModelState.IsValid || form.To < form.From)
+            {
+                TempData["Message"] = "Check your leave dates.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("MyLeaveRequest");
+            }
+
+            var request = new LeaveRequest
+                        {
+                            SubmittedById = userId,
+                            From = DateTime.SpecifyKind(form.From, DateTimeKind.Utc),
+                            To = DateTime.SpecifyKind(form.To, DateTimeKind.Utc),
+                            Reason = form.Reason,
+                            Status = LeaveStatus.Pending
+                        };
+
+            if (!await _leave.CreateAsync(request, ct))
+            {
+                TempData["Message"] = "Leave request could not be submitted.";
+                TempData["MsgType"] = "danger";
+                return RedirectToAction("MyLeaveRequest");
+            }
+
+            TempData["Message"] = "Leave request submitted.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("MyLeaveRequest");
+        }
+
+        #endregion
+    }

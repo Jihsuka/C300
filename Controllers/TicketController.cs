@@ -1,5 +1,10 @@
-using C300.Models;
+﻿using C300.Models;
+using C300.Repos;
+using C300.Services;
+using C300.Submissions;
+using C300.Utils;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using RP.SOI.DotNet.Utils;
 using System.Data;
@@ -9,6 +14,40 @@ namespace C300.Controllers;
 
 public class TicketController : Controller
 {
+    private readonly TicketRepository _tickets;
+    private readonly TicketCommentRepository _comments;
+    private readonly TicketAttachmentRepository _attachments;
+    private readonly TicketHistoryRepository _history;
+    private readonly UserRepository _users;
+    private readonly LeaveRepository _leave;
+    private readonly TicketAssignmentService _assignment;
+    private readonly NotificationRepository _notifications;
+    private readonly EmailService _email;
+    private readonly IWebHostEnvironment _env;
+
+    public TicketController(
+        TicketRepository tickets,
+        TicketCommentRepository comments,
+        TicketAttachmentRepository attachments,
+        TicketHistoryRepository history,
+        UserRepository users,
+        LeaveRepository leave,
+        TicketAssignmentService assignment,
+        NotificationRepository notifications,
+        EmailService email,
+        IWebHostEnvironment env)
+    {
+        _tickets = tickets;
+        _comments = comments;
+        _attachments = attachments;
+        _history = history;
+        _users = users;
+        _leave = leave;
+        _assignment = assignment;
+        _notifications = notifications;
+        _email = email;
+        _env = env;
+    }
     #region About
     [AllowAnonymous]
     public IActionResult About()
@@ -70,6 +109,25 @@ public class TicketController : Controller
         {
             TempData["Message"] = "Ticket Created";
             TempData["MsgType"] = "success";
+
+            try
+            {
+                var email = GetUserEmail(userId);
+                if (!string.IsNullOrEmpty(email))
+                {
+                    var subject = "[IT Helpdesk] Ticket Created";
+                    var body = "<h2>Hi,</h2>" +
+                               "<p>Your ticket <strong>" + System.Net.WebUtility.HtmlEncode(ticket.Title) + "</strong> has been submitted successfully.</p>" +
+                               "<p>We will notify you when it is updated.</p>" +
+                               "<p>— IT Helpdesk</p>";
+
+                    SendTicketConfirmationEmail(email, subject, body);
+                }
+            }
+            catch
+            {
+                // Email confirmation is best-effort only
+            }
         }
         else
         {
@@ -268,10 +326,571 @@ public class TicketController : Controller
             return selected.UserId;
         }
 
-        //No helpdesk available � ticket will have empty Assigned field
+        //No helpdesk available – ticket will have empty Assigned field
         TempData["Message"] = "No helpdesk staff are currently available. Ticket created unassigned.";
         TempData["MsgType"] = "warning";
         return "";
     }
     #endregion
-}
+
+    #region Email confirmation helpers
+    private string? GetUserEmail(string userId)
+    {
+        if (string.IsNullOrEmpty(userId)) return null;
+
+        List<UserModel> users = DBUtl.GetList<UserModel>(
+            "SELECT * FROM ITuser WHERE UserId='{0}'", userId);
+
+        return users.Count == 1 ? users[0].Email : null;
+    }
+
+    private bool SendTicketConfirmationEmail(string toEmail, string subject, string body)
+    {
+        if (string.IsNullOrEmpty(toEmail)) return false;
+
+        try
+        {
+            bool success = EmailUtl.SendEmail(toEmail, subject, body, out string? error);
+            if (!success && !string.IsNullOrEmpty(error))
+            {
+                TempData["EmailInfo"] = $"Could not send confirmation email: {error}";
+                TempData["MsgType1"] = "warning";
+            }
+            return success;
+        }
+        catch
+        {
+            TempData["EmailInfo"] = "Could not send confirmation email.";
+            TempData["MsgType1"] = "warning";
+            return false;
+        }
+    }
+    #endregion
+
+        #region Modern ticket workflow (PostgreSQL)
+
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> TicketIndex(string? status, string? search, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var statusEnum = ParseStatus(status);
+            var tickets = await _tickets.GetForUserAsync(
+                user.UserId,
+                user.UserRole == AppRole.Helpdesk,
+                user.UserRole == AppRole.Admin,
+                statusEnum,
+                search,
+                1,
+                50,
+                ct);
+
+            return View(tickets);
+        }
+
+        [HttpGet]
+        [Authorize]
+        public IActionResult CreateTicket()
+        {
+            return View(new TicketForm());
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateTicket(TicketForm form, CancellationToken ct)
+        {
+            if (!ModelState.IsValid)
+                return View(form);
+
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var description = form.Description;
+            if (!string.IsNullOrWhiteSpace(form.Notes))
+                description += "\n\nAdditional notes:\n" + form.Notes;
+
+            var ticket = new Ticket
+            {
+                Title = form.Title,
+                Description = description,
+                Category = form.Category,
+                Priority = form.Priority,
+                SubmittedById = user.UserId,
+                SubmittedAt = DateTime.UtcNow,
+                LastUpdatedAt = DateTime.UtcNow
+            };
+
+            var created = await _tickets.CreateAsync(ticket, ct);
+            var assignedHelpdesk = await AssignBestHelpdeskAsync(ct);
+            if (assignedHelpdesk is not null)
+            {
+                if (await _tickets.AssignWithHistoryAsync(created.Pid, assignedHelpdesk, user.UserId, ct))
+                {
+                    var updated = await _tickets.GetByIdAsync(created.Pid, ct);
+                    if (updated is not null)
+                        await NotifyTicketChangedAsync(updated, TicketStatus.Open, null, "Assigned to helpdesk.", user.UserId, ct);
+                }
+            }
+
+            if (form.Attachment is { Length: > 0 } file)
+            {
+                if (!await SaveAttachmentAsync(created.Pid, user.UserId, file, ct))
+                {
+                    TempData["Message"] = "Ticket created, but the attachment was not saved.";
+                    TempData["MsgType"] = "warning";
+                }
+            }
+
+            TempData["Message"] = "Ticket created.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = created.Pid });
+        }
+
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> TicketDetail(int id, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(id, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket)) return Forbid();
+
+            var isStaff = CanManage(user);
+            var comments = await _comments.GetForTicketAsync(id, isStaff, ct);
+            var attachments = await _attachments.GetForTicketAsync(id, ct);
+            var history = await _history.GetForTicketAsync(id, ct);
+
+            var available = await _users.GetAvailableHelpdeskAsync(Array.Empty<string>(), ct);
+            var onLeave = (await _leave.GetActiveLeaveIdsAsync(ct)).ToHashSet(StringComparer.Ordinal);
+            var loads = await _tickets.GetHelpdeskLoadAsync(ct);
+            var candidates = available
+                .Where(helpdesk => !onLeave.Contains(helpdesk.UserId))
+                .Select(helpdesk => new HelpdeskCandidate
+                {
+                    UserId = helpdesk.UserId,
+                    DisplayName = helpdesk.Email,
+                    OpenTicketCount = loads.GetValueOrDefault(helpdesk.UserId),
+                    IsAvailable = helpdesk.IsAvailable,
+                    IsOnLeave = false
+                })
+                .ToList();
+
+            var model = new TicketDetailViewModel
+            {
+                Ticket = ticket,
+                Comments = comments,
+                Attachments = attachments,
+                History = history,
+                AvailableHelpdesks = candidates,
+                AllowedStatuses = Enum.GetValues<TicketStatus>()
+                    .Where(status => TicketWorkflow.IsAllowed(ticket.Status, status)),
+                CanManage = isStaff,
+                AssignHelpdeskId_Open = new AssignHelpdeskForm { TicketId = id },
+                AssignHelpdeskId_Close = new AssignHelpdeskForm { TicketId = id },
+                NewComment = new TicketCommentForm { TicketId = id },
+                NewStatus = new StatusTransitionForm { TicketId = id, ProposedStatus = ticket.Status }
+            };
+
+            return View(model);
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateTicketStatus(StatusTransitionForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket) || !CanManage(user)) return Forbid();
+
+            var ok = await _tickets.TransitionAsync(
+                form.TicketId,
+                form.ProposedStatus,
+                form.ProposedSolution,
+                form.Comment,
+                user.UserId,
+                ct);
+
+            if (!ok)
+            {
+                TempData["Message"] = "That status change is not allowed.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            var updated = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (updated is not null)
+                await NotifyTicketChangedAsync(updated, form.ProposedStatus, form.ProposedSolution, form.Comment, user.UserId, ct);
+
+            TempData["Message"] = "Ticket status updated.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", "Ticket", new { id = form.TicketId }, "#history");
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AssignHelpdesk(AssignHelpdeskForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket) || !CanManage(user)) return Forbid();
+
+            if (string.IsNullOrWhiteSpace(form.SelectedHelpdeskId))
+            {
+                TempData["Message"] = "Select a helpdesk.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            var ok = await _tickets.AssignWithHistoryAsync(form.TicketId, form.SelectedHelpdeskId, user.UserId, ct);
+            if (!ok)
+            {
+                TempData["Message"] = "The ticket is already assigned or cannot be assigned.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            var updated = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (updated is not null)
+                await NotifyTicketChangedAsync(updated, TicketStatus.Open, null, $"Assigned to {form.SelectedHelpdeskId}.", user.UserId, ct);
+
+            TempData["Message"] = "Ticket assigned.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = form.TicketId });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddComment(TicketCommentForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(form.TicketId ?? 0, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket)) return Forbid();
+
+            if (string.IsNullOrWhiteSpace(form.Body))
+            {
+                TempData["Message"] = "Comment cannot be empty.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            var isStaff = CanManage(user);
+            var comment = new TicketComment
+            {
+                TicketId = ticket.Pid,
+                AuthorId = user.UserId,
+                AuthorName = user.Email,
+                AuthorRole = user.UserRole,
+                Body = form.Body.Trim(),
+                PostedAt = DateTime.UtcNow,
+                IsInternal = isStaff && form.IsInternal
+            };
+
+            if (!await _comments.CreateAsync(comment, ct))
+            {
+                TempData["Message"] = "Comment could not be saved.";
+                TempData["MsgType"] = "danger";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            await _tickets.TouchAsync(ticket.Pid, ct);
+            await NotifyCommentAsync(ticket, comment, user.UserId, ct);
+
+            TempData["Message"] = "Comment added.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", "Ticket", new { id = ticket.Pid }, "#comments");
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UploadAttachment(int ticketId, IFormFile? file, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(ticketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket)) return Forbid();
+
+            if (file is null || file.Length == 0)
+            {
+                TempData["Message"] = "Choose a file to upload.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = ticketId });
+            }
+
+            if (!await SaveAttachmentAsync(ticket.Pid, user.UserId, file, ct))
+                return RedirectToAction("TicketDetail", "Ticket", new { id = ticketId }, "#attachments");
+
+            TempData["Message"] = "Attachment uploaded.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", "Ticket", new { id = ticketId }, "#attachments");
+        }
+
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> DownloadAttachment(int id, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var attachment = await _attachments.GetByIdAsync(id, ct);
+            if (attachment is null) return NotFound();
+
+            var ticket = await _tickets.GetByIdAsync(attachment.TicketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket)) return Forbid();
+
+            var root = Path.GetFullPath(Path.Combine(_env.ContentRootPath, "TicketAttachments"));
+            var path = Path.GetFullPath(Path.Combine(root, Path.GetFileName(attachment.StoredFileName)));
+            if (!path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !System.IO.File.Exists(path))
+                return NotFound();
+
+            return PhysicalFile(path, attachment.ContentType, attachment.FileName);
+        }
+
+        private async Task<ApplicationUser?> GetCurrentUserAsync(CancellationToken ct)
+        {
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            return string.IsNullOrEmpty(userId) ? null : await _users.GetByUserIdAsync(userId, ct);
+        }
+
+        private static bool CanAccess(ApplicationUser user, Ticket ticket) =>
+            user.UserRole is AppRole.Admin or AppRole.Helpdesk ||
+            ticket.SubmittedById == user.UserId ||
+            ticket.AssignedHelpdeskId == user.UserId;
+
+        private static bool CanManage(ApplicationUser user) =>
+            user.UserRole is AppRole.Admin or AppRole.Helpdesk;
+
+        private static TicketStatus? ParseStatus(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            return Enum.TryParse<TicketStatus>(value, ignoreCase: true, out var status) ? status : null;
+        }
+
+        private async Task<string?> AssignBestHelpdeskAsync(CancellationToken ct)
+        {
+            var available = await _users.GetAvailableHelpdeskAsync(Array.Empty<string>(), ct);
+            var onLeave = (await _leave.GetActiveLeaveIdsAsync(ct)).ToHashSet(StringComparer.Ordinal);
+            var loads = await _tickets.GetHelpdeskLoadAsync(ct);
+
+            var candidates = available
+                .Where(helpdesk => !onLeave.Contains(helpdesk.UserId))
+                .Select(helpdesk => new HelpdeskCandidate
+                {
+                    UserId = helpdesk.UserId,
+                    DisplayName = helpdesk.Email,
+                    OpenTicketCount = loads.GetValueOrDefault(helpdesk.UserId),
+                    IsAvailable = helpdesk.IsAvailable,
+                    IsOnLeave = false
+                })
+                .ToList();
+
+            return _assignment.SelectHelpdesk(candidates);
+        }
+
+        private static readonly HashSet<string> AllowedAttachments = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".pdf", ".doc", ".docx",
+            ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv", ".zip"
+        };
+
+        private async Task<bool> SaveAttachmentAsync(int ticketId, string userId, IFormFile file, CancellationToken ct)
+        {
+            if (file.Length > 10 * 1024 * 1024)
+            {
+                TempData["Message"] = "Attachments must be 10 MB or smaller.";
+                TempData["MsgType"] = "warning";
+                return false;
+            }
+
+            var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (!AllowedAttachments.Contains(extension))
+            {
+                TempData["Message"] = "That file type is not allowed.";
+                TempData["MsgType"] = "warning";
+                return false;
+            }
+
+            var directory = Path.Combine(_env.ContentRootPath, "TicketAttachments");
+            Directory.CreateDirectory(directory);
+            var storedFileName = $"{Guid.NewGuid():N}{extension}";
+            var path = Path.Combine(directory, storedFileName);
+
+            try
+            {
+                await using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                await file.CopyToAsync(stream, ct);
+            }
+            catch
+            {
+                try { System.IO.File.Delete(path); } catch { }
+                return false;
+            }
+
+            var attachment = new TicketAttachment
+            {
+                TicketId = ticketId,
+                FileName = Path.GetFileName(file.FileName),
+                StoredFileName = storedFileName,
+                ContentType = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType,
+                SizeBytes = file.Length,
+                UploadedById = userId,
+                UploadedAt = DateTime.UtcNow
+            };
+
+            if (!await _attachments.CreateAsync(attachment, ct))
+            {
+                try { System.IO.File.Delete(path); } catch { }
+                return false;
+            }
+
+            var ticket = await _tickets.GetByIdAsync(ticketId, ct);
+            if (ticket is not null)
+            {
+                await _tickets.TouchAsync(ticketId, ct);
+                await _history.CreateAsync(new TicketHistoryEntry
+                {
+                    TicketId = ticket.Pid,
+                    ChangedById = userId,
+                    FromStatus = ticket.Status,
+                    ToStatus = ticket.Status,
+                    Notes = "Attachment added.",
+                    Solution = null,
+                    ChangedAt = DateTime.UtcNow
+                }, ct);
+            }
+
+            return true;
+        }
+
+        private async Task NotifyCommentAsync(Ticket ticket, TicketComment comment, string authorId, CancellationToken ct)
+        {
+            var recipientId = comment.IsInternal ? ticket.SubmittedById : ticket.AssignedHelpdeskId;
+            if (string.IsNullOrEmpty(recipientId) || recipientId == authorId) return;
+
+            var notification = new Notification
+            {
+                Type = NotificationType.TicketUpdate,
+                Title = $"New comment on ticket #{ticket.Pid}",
+                Body = $"{comment.AuthorName} posted a {(comment.IsInternal ? "internal" : "public")} comment: {comment.Body}",
+                RelatedTicketId = ticket.Pid,
+                PinPriority = 0,
+                IsActive = true,
+                CreatedById = authorId
+            };
+
+            await _notifications.CreateForUserAsync(notification, recipientId, ct);
+
+            var recipient = await _users.GetByUserIdAsync(recipientId, ct);
+            if (recipient is null) return;
+
+            try
+            {
+                await _email.SendAsync(
+                    recipient.Email,
+                    $"New comment on ticket #{ticket.Pid}",
+                    $"<p>{System.Net.WebUtility.HtmlEncode(comment.AuthorName)} posted a comment:</p><p>{System.Net.WebUtility.HtmlEncode(comment.Body)}</p>",
+                    $"{comment.AuthorName} posted a comment: {comment.Body}",
+                    ct);
+            }
+            catch
+            {
+                // Email is best-effort; the in-app notification remains the source of truth.
+            }
+        }
+
+        private async Task NotifyTicketChangedAsync(
+            Ticket ticket,
+            TicketStatus newStatus,
+            string? solution,
+            string? comment,
+            string changedById,
+            CancellationToken ct)
+        {
+            var recipients = new List<string> { ticket.SubmittedById };
+            if (!string.IsNullOrEmpty(ticket.AssignedHelpdeskId))
+                recipients.Add(ticket.AssignedHelpdeskId);
+
+            var notification = new Notification
+            {
+                Type = NotificationType.TicketUpdate,
+                Title = $"Ticket #{ticket.Pid} is {newStatus}",
+                Body = string.IsNullOrWhiteSpace(comment)
+                    ? $"Ticket #{ticket.Pid} has been updated to {newStatus}."
+                    : $"Ticket #{ticket.Pid} has been updated to {newStatus}: {comment}",
+                RelatedTicketId = ticket.Pid,
+                PinPriority = 0,
+                IsActive = true,
+                CreatedById = changedById
+            };
+
+            foreach (var recipient in recipients.Where(id => id != changedById).Distinct(StringComparer.Ordinal))
+                await _notifications.CreateForUserAsync(notification, recipient, ct);
+
+            var submitter = await _users.GetByUserIdAsync(ticket.SubmittedById, ct);
+            if (submitter is not null)
+            {
+                try
+                {
+                    await _email.NotifyTicketUpdateAsync(
+                        submitter.Email,
+                        submitter.Email,
+                        ticket.Pid,
+                        ticket.Title,
+                        newStatus,
+                        solution,
+                        comment,
+                        ct);
+                }
+                catch
+                {
+                    // Email is best-effort.
+                }
+            }
+
+            if (!string.IsNullOrEmpty(ticket.AssignedHelpdeskId) && ticket.AssignedHelpdeskId != ticket.SubmittedById)
+            {
+                var assignee = await _users.GetByUserIdAsync(ticket.AssignedHelpdeskId, ct);
+                if (assignee is not null)
+                {
+                    try
+                    {
+                        await _email.NotifyTicketUpdateAsync(
+                            assignee.Email,
+                            assignee.Email,
+                            ticket.Pid,
+                            ticket.Title,
+                            newStatus,
+                            solution,
+                            comment,
+                            ct);
+                    }
+                    catch
+                    {
+                        // Email is best-effort.
+                    }
+                }
+            }
+        }
+
+        #endregion
+    }

@@ -1,0 +1,191 @@
+﻿@model C300.Models.TicketDetailViewModel
+@using C300.Models
+@using C300.Submissions
+@{
+    ViewData["Title"] = $"Ticket #{Model.Ticket.Pid}";
+    var ticket = Model.Ticket;
+}
+
+<div class="row">
+    <div class="col-md-3">
+        <partial name="_SidebarNav" />
+    </div>
+    <div class="col-md-9">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1 class="h3">Ticket #@ticket.Pid - @ticket.Title</h1>
+                <div class="mb-2">
+                    <span class="badge bg-info text-dark">@ticket.Status</span>
+                    <span class="badge bg-secondary">@ticket.Priority</span>
+                    <span class="badge bg-light text-dark">@ticket.Category</span>
+                </div>
+            </div>
+            <a asp-action="TicketIndex" class="btn btn-outline-secondary btn-sm">Back to tickets</a>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <p class="mb-1"><strong>Submitted by:</strong> @ticket.SubmittedById</p>
+                <p class="mb-1"><strong>Assigned to:</strong> @(string.IsNullOrEmpty(ticket.AssignedHelpdeskId) ? "Unassigned" : ticket.AssignedHelpdeskId)</p>
+                <p class="mb-1"><strong>Submitted:</strong> @ticket.SubmittedAt.ToString("g")</p>
+                <p class="mb-1"><strong>Last updated:</strong> @ticket.LastUpdatedAt.ToString("g")</p>
+                <p class="mb-1"><strong>SLA:</strong> @(ticket.SlaBreached ? "Overdue — due " : "Due ") @ticket.SlaDueAt.ToString("g")</p>
+                @if (ticket.ResolvedAt.HasValue)
+                {
+                    <p class="mb-1"><strong>Resolved:</strong> @ticket.ResolvedAt.Value.ToString("g")</p>
+                }
+                @if (ticket.ClosedAt.HasValue)
+                {
+                    <p class="mb-1"><strong>Closed:</strong> @ticket.ClosedAt.Value.ToString("g")</p>
+                }
+                <hr />
+                <div>@ticket.Description</div>
+                @if (!string.IsNullOrWhiteSpace(ticket.Solution))
+                {
+                    <h2 class="h5 mt-3">Resolution</h2>
+                    <div>@ticket.Solution</div>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">Comments</h2>
+                @if (Model.Comments.Count == 0)
+                {
+                    <p class="text-muted">No comments yet.</p>
+                }
+                else
+                {
+                    foreach (var comment in Model.Comments)
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <strong>@comment.AuthorName</strong>
+                                    <span class="badge bg-secondary">@comment.AuthorRole</span>
+                                    @if (comment.IsInternal)
+                                    {
+                                        <span class="badge bg-warning text-dark">Internal</span>
+                                    }
+                                </div>
+                                <small class="text-muted">@comment.PostedAt.ToString("g")</small>
+                            </div>
+                            <div class="mt-1">@comment.Body</div>
+                        </div>
+                    }
+                }
+
+                <form asp-action="AddComment" method="post" class="mt-3">
+                    <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
+                    <textarea name="Body" class="form-control mb-2" rows="3" placeholder="Write a comment..."></textarea>
+                    @if (Model.CanManage)
+                    {
+                        <input type="hidden" name="IsInternal" value="false" />
+                        <div class="form-check mb-2">
+                            <input type="checkbox" name="IsInternal" value="true" class="form-check-input" />
+                            <label class="form-check-label">Internal note (staff only)</label>
+                        </div>
+                    }
+                    <button type="submit" class="btn btn-primary">Post comment</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">Attachments</h2>
+                @if (Model.Attachments.Count == 0)
+                {
+                    <p class="text-muted">No attachments.</p>
+                }
+                else
+                {
+                    <ul class="mb-3">
+                        @foreach (var attachment in Model.Attachments)
+                        {
+                            <li>
+                                <a asp-action="DownloadAttachment" asp-route-id="@attachment.Pid">@attachment.FileName</a>
+                                <small class="text-muted">(@((attachment.SizeBytes / 1024.0 / 1024.0).ToString("F2")) MB, uploaded @attachment.UploadedAt.ToString("g"))</small>
+                            </li>
+                        }
+                    </ul>
+                }
+
+                <form asp-action="UploadAttachment" method="post" enctype="multipart/form-data">
+                    <input type="hidden" name="ticketId" value="@ticket.Pid" />
+                    <input type="file" name="file" class="form-control mb-2" />
+                    <button type="submit" class="btn btn-outline-primary">Upload attachment</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">History</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>When</th>
+                                <th>From</th>
+                                <th>To</th>
+                                <th>By</th>
+                                <th>Notes / resolution</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var entry in Model.History)
+                        {
+                            <tr>
+                                <td>@entry.ChangedAt.ToString("g")</td>
+                                <td>@(entry.FromStatus?.ToString() ?? "-")</td>
+                                <td>@entry.ToStatus</td>
+                                <td>@entry.ChangedById</td>
+                                <td>@(entry.Notes ?? "")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.CanManage)
+        {
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h5">Assign / Update</h2>
+
+                    <form asp-action="AssignHelpdesk" method="post" class="mb-3">
+                        <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
+                        <select name="SelectedHelpdeskId" class="form-select mb-2">
+                            <option value="">Select a helpdesk</option>
+                            @foreach (var helpdesk in Model.AvailableHelpdesks)
+                            {
+                                <option value="@helpdesk.UserId">@helpdesk.DisplayName (@helpdesk.OpenTicketCount open)</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-primary">Assign ticket</button>
+                    </form>
+
+                    @if (Model.AllowedStatuses.Any())
+                    {
+                        <form asp-action="UpdateTicketStatus" method="post">
+                            <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
+                            <select name="ProposedStatus" class="form-select mb-2">
+                                @foreach (var status in Model.AllowedStatuses)
+                                {
+                                    <option value="@status" selected="@(status == Model.NewStatus.ProposedStatus)">@status</option>
+                                }
+                            </select>
+                            <input name="ProposedSolution" class="form-control mb-2" placeholder="Resolution / notes" value="@Model.NewStatus.ProposedSolution" />
+                            <textarea name="Comment" class="form-control mb-2" rows="2" placeholder="Comment">@Model.NewStatus.Comment</textarea>
+                            <button type="submit" class="btn btn-primary">Update status</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
