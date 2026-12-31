@@ -1,4 +1,5 @@
 global using C300.Models;
+global using C300.Utils;
 
 global using RP.SOI.DotNet.Utils;
 
@@ -8,8 +9,27 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// PostgreSQL connection + data-access initialization.
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
+Db.Init(connectionString);
+
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+
+// New PostgreSQL-backed repositories/services (legacy SQL Server helpers remain for old views).
+builder.Services.AddScoped<C300.Repos.UserRepository>();
+builder.Services.AddScoped<C300.Repos.TicketRepository>();
+builder.Services.AddScoped<C300.Repos.DashboardRepository>();
+builder.Services.AddScoped<C300.Repos.TicketCommentRepository>();
+builder.Services.AddScoped<C300.Repos.TicketAttachmentRepository>();
+builder.Services.AddScoped<C300.Repos.TicketHistoryRepository>();
+builder.Services.AddScoped<C300.Repos.LeaveRepository>();
+builder.Services.AddScoped<C300.Repos.NotificationRepository>();
+builder.Services.AddScoped<C300.Repos.PasswordResetTokenRepository>();
+builder.Services.AddScoped<C300.Services.TicketAssignmentService>();
+builder.Services.AddScoped<C300.Utils.EmailService>();
 
 // authentication
 
