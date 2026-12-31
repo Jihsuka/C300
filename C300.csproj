@@ -5,7 +5,12 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<RootNamespace>C300</RootNamespace>
-	</PropertyGroup>
+		    </PropertyGroup>
+
+		    <ItemGroup>
+		      <!-- The test project lives inside the repo but must not be compiled into the web app. -->
+		      <Compile Remove="C300.Tests/**/*.cs" />
+		    </ItemGroup>
 
 	<ItemGroup>
 	  <None Include="Views\Account\CreateNotif.cshtml" />
@@ -43,6 +48,9 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+		<PackageReference Include="Dapper" Version="2.1.35" />
+		<PackageReference Include="Npgsql" Version="8.0.5" />
 		<PackageReference Include="System.Data.SqlClient" Version="4.8.5" />
 	</ItemGroup>
 
