@@ -841,7 +841,7 @@ public class TicketRepository
         var rows = await Db.QueryAsync<dynamic>(
             @"SELECT STATUS AS Label, COUNT(*) AS Value
               FROM Ticket
-              WHERE (@Start IS NULL OR SUBMITTEDAT >= @Start)
+              WHERE (@Start::timestamptz IS NULL OR SUBMITTEDAT >= @Start::timestamptz)
               GROUP BY STATUS
               ORDER BY Value DESC",
             new { Start = start },
@@ -869,7 +869,7 @@ public class TicketRepository
         var rows = await Db.QueryAsync<dynamic>(
             @"SELECT CATEGORY AS Label, COUNT(*) AS Value
               FROM Ticket
-              WHERE (@Start IS NULL OR SUBMITTEDAT >= @Start)
+              WHERE (@Start::timestamptz IS NULL OR SUBMITTEDAT >= @Start::timestamptz)
               GROUP BY CATEGORY
               ORDER BY Value DESC",
             new { Start = start },

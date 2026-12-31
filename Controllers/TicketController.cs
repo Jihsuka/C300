@@ -740,7 +740,7 @@ public class TicketController : Controller
             var article = await _knowledge.GetAsync(id, true, ct);
             if (article is null) return NotFound();
 
-            return View(new KnowledgeArticleForm
+            return View("KnowledgeForm", new KnowledgeArticleForm
             {
                 Pid = article.Pid,
                 Title = article.Title,

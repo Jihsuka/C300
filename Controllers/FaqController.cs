@@ -1,26 +1,29 @@
 ﻿using C300.Models;
+using C300.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using RP.SOI.DotNet.Utils;
-using System.Data;
 
 namespace C300.Controllers
 {
     public class FaqController : Controller
     {
         #region Display FAQ list
-        public IActionResult Faq()
+        public async Task<IActionResult> Faq(CancellationToken ct)
         {
-            List<Faqmodel> list = DBUtl.GetList<Faqmodel>("SELECT * FROM FAQ");
+            var list = (await Db.QueryAsync<Faqmodel>(
+                "SELECT FaqID, FaqTitle, FaqDescription, FaqAnswer FROM FAQ ORDER BY FaqID",
+                cancellationToken: ct)).ToList();
             return View(list);
         }
         #endregion
 
         #region FAQ description
-        public IActionResult FaqDesc(int id)
+        public async Task<IActionResult> FaqDesc(int id, CancellationToken ct)
         {
-            List<Faqmodel> list = DBUtl.GetList<Faqmodel>(
-                "SELECT * FROM FAQ WHERE FaqID={0}", id);
+            var list = (await Db.QueryAsync<Faqmodel>(
+                "SELECT FaqID, FaqTitle, FaqDescription, FaqAnswer FROM FAQ WHERE FaqID = @id",
+                new { id },
+                ct)).ToList();
 
             if (list.Count == 0)
             {
@@ -34,27 +37,28 @@ namespace C300.Controllers
 
         #region Edit FAQ view
         [Authorize(Roles = "admin")]
-        public IActionResult Edit(int id)
+        public async Task<IActionResult> Edit(int id, CancellationToken ct)
         {
-            string sql = "SELECT * FROM FAQ WHERE FaqID={0}";
-            List<Faqmodel> list = DBUtl.GetList<Faqmodel>(sql, id);
-            if (list.Count == 1)
-            {
-                return View(list[0]);
-            }
-            else
+            var faq = await Db.QueryFirstOrDefaultAsync<Faqmodel>(
+                "SELECT FaqID, FaqTitle, FaqDescription, FaqAnswer FROM FAQ WHERE FaqID = @id",
+                new { id },
+                ct);
+
+            if (faq is null)
             {
                 TempData["Message"] = "FAQ not found";
                 TempData["MsgType"] = "warning";
                 return RedirectToAction("Faq");
             }
+
+            return View(faq);
         }
         #endregion
 
         #region Edit FAQ post
         [Authorize(Roles = "admin")]
         [HttpPost]
-        public IActionResult Edit(Faqmodel faq)
+        public async Task<IActionResult> Edit(Faqmodel faq, CancellationToken ct)
         {
             if (!ModelState.IsValid)
             {
@@ -63,8 +67,11 @@ namespace C300.Controllers
                 return View("Edit", faq);
             }
 
-            string update = "UPDATE FAQ SET FaqTitle='{1}', FaqAnswer='{2}' WHERE FaqID={0}";
-            int res = DBUtl.ExecSQL(update, faq.FaqID, faq.FaqTitle, faq.FaqAnswer);
+            var res = await Db.ExecuteAsync(
+                "UPDATE FAQ SET FaqTitle = @title, FaqAnswer = @answer WHERE FaqID = @id",
+                new { id = faq.FaqID, title = faq.FaqTitle, answer = faq.FaqAnswer },
+                ct);
+
             if (res == 1)
             {
                 TempData["Message"] = "FAQ Updated";
@@ -72,7 +79,7 @@ namespace C300.Controllers
             }
             else
             {
-                TempData["Message"] = DBUtl.DB_Message;
+                TempData["Message"] = "FAQ could not be updated.";
                 TempData["MsgType"] = "danger";
             }
             return RedirectToAction("Faq");
@@ -81,27 +88,18 @@ namespace C300.Controllers
 
         #region Delete FAQ
         [Authorize(Roles = "admin")]
-        public IActionResult Delete(int id)
+        public async Task<IActionResult> Delete(int id, CancellationToken ct)
         {
-            DataTable ds = DBUtl.GetTable("SELECT * FROM FAQ WHERE FaqID={0}", id);
-            if (ds.Rows.Count != 1)
+            var res = await Db.ExecuteAsync("DELETE FROM FAQ WHERE FaqID = @id", new { id }, ct);
+            if (res == 1)
             {
-                TempData["Message"] = "FAQ does not exist";
-                TempData["MsgType"] = "warning";
+                TempData["Message"] = "FAQ Deleted";
+                TempData["MsgType"] = "success";
             }
             else
             {
-                int res = DBUtl.ExecSQL("DELETE FROM FAQ WHERE FaqID={0}", id);
-                if (res == 1)
-                {
-                    TempData["Message"] = "FAQ Deleted";
-                    TempData["MsgType"] = "success";
-                }
-                else
-                {
-                    TempData["Message"] = DBUtl.DB_Message;
-                    TempData["MsgType"] = "danger";
-                }
+                TempData["Message"] = "FAQ does not exist or could not be deleted";
+                TempData["MsgType"] = "warning";
             }
             return RedirectToAction("Faq");
         }
@@ -118,7 +116,7 @@ namespace C300.Controllers
         #region Create FAQ post
         [Authorize(Roles = "admin")]
         [HttpPost]
-        public IActionResult Create(Faqmodel faq)
+        public async Task<IActionResult> Create(Faqmodel faq, CancellationToken ct)
         {
             if (!ModelState.IsValid)
             {
@@ -127,8 +125,11 @@ namespace C300.Controllers
                 return View(faq);
             }
 
-            string insert = "INSERT INTO FAQ(FaqTitle, FaqDescription, FaqAnswer) VALUES('{0}', '{1}', '{2}')";
-            int res = DBUtl.ExecSQL(insert, faq.FaqTitle, faq.FaqDescription ?? "", faq.FaqAnswer);
+            var res = await Db.ExecuteAsync(
+                "INSERT INTO FAQ(FaqTitle, FaqDescription, FaqAnswer) VALUES(@title, @description, @answer)",
+                new { title = faq.FaqTitle, description = faq.FaqDescription ?? "", answer = faq.FaqAnswer },
+                ct);
+
             if (res == 1)
             {
                 TempData["Message"] = "FAQ Created";
@@ -136,7 +137,7 @@ namespace C300.Controllers
             }
             else
             {
-                TempData["Message"] = DBUtl.DB_Message;
+                TempData["Message"] = "FAQ could not be created.";
                 TempData["MsgType"] = "danger";
             }
             return RedirectToAction("Faq");

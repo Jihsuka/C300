@@ -20,7 +20,7 @@
         </a>
         <nav class="public-nav" aria-label="Public">
             <a asp-controller="Ticket" asp-action="CreateTicket">Log a ticket</a>
-            <a asp-controller="Faq" asp-action="Index">FAQ</a>
+            <a asp-controller="Faq" asp-action="Faq">FAQ</a>
             @if (User.Identity?.IsAuthenticated == true)
             {
                 <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>

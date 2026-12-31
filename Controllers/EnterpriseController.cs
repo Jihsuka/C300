@@ -13,7 +13,7 @@ public class EnterpriseController : Controller
         _repository = repository;
     }
 
-    [Authorize]
+    [Authorize(Roles = "admin, helpdesk")]
     public async Task<IActionResult> Index(CancellationToken ct)
     {
         return View(await _repository.GetAsync(ct));
