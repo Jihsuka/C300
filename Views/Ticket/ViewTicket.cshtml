@@ -1,40 +1,46 @@
 ﻿@model List<TicketModel>
 
 @{
-    Layout = "_Ticket";
+    Layout = "_Layout";
+    ViewData["Title"] = "Ticket archive";
 }
 
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8" />
-    <title></title>
-</head>
-<body>
-    <table id="jsMovieTable" class="table">
-    <thead>
-        <tr>
-            <th scope="col">ID</th>
-            <th scope="col">Category</th>
-            <th scope="col">Reason</th>
-            <th scope="col">DateTime</th>
-            <th scope="col">Submission</th>
-            <th scope="col">Condition</th>
-        </tr>
-    </thead>
-    <ttable>
-            @foreach (TicketModel tm in Model)
-            {
-                <tr>
-                    <td>@tm.PID</td>
-                    <td>@tm.Category</td>
-                    <td>@tm.Reason</td>
-                    <td>@tm.DateTime</td>
-                    <td>@tm.Submission</td>
-                    <td>@tm.Condition</td>
-                </tr>
-            }
-    </ttable>
-    </table>
-</body>
-</html>
+<div class="app-section-title">
+    <div>
+        <h1>Ticket archive</h1>
+        <p class="text-muted mb-0">A historical view of submitted tickets.</p>
+    </div>
+    <span class="badge bg-primary-subtle text-primary-emphasis">@Model.Count records</span>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Category</th>
+                        <th scope="col">Reason</th>
+                        <th scope="col">DateTime</th>
+                        <th scope="col">Submission</th>
+                        <th scope="col">Condition</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (TicketModel tm in Model)
+                {
+                    <tr>
+                        <td>@tm.PID</td>
+                        <td>@tm.Category</td>
+                        <td>@tm.Reason</td>
+                        <td>@tm.DateTime</td>
+                        <td>@tm.Submission</td>
+                        <td>@tm.Condition</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

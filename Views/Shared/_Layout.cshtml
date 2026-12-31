@@ -1,18 +1,118 @@
-﻿<!DOCTYPE html>
-<html>
+﻿@{
+    var pageTitle = ViewData["Title"] ?? "IT Helpdesk";
+    var userName = User.Identity?.Name ?? "Guest";
+    var roleText = User.IsInRole("admin") ? "Administrator" : User.IsInRole("helpdesk") ? "Helpdesk" : "User";
+    var initials = string.IsNullOrEmpty(userName) ? "U" : userName.Substring(0, 1).ToUpper();
+}
+
+<!DOCTYPE html>
+<html lang="en">
 <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@pageTitle · IT Helpdesk</title>
     <link href="~/lib/bootstrap/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="~/lib/bootstrap/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <link href="~/css/site.css" rel="stylesheet" />
+    @RenderSection("Head", false)
+</head>
+<body class="app-body">
+    <a class="visually-hidden-focusable btn btn-sm btn-light position-absolute start-50 top-0 translate-middle-x" href="#mainContent">Skip to content</a>
+
+    <aside class="app-sidebar" id="appSidebar">
+        <a class="app-brand" asp-controller="Dashboard" asp-action="Index">
+            <img src="~/images/4969093.png" alt="IT Helpdesk" />
+            <span class="app-brand-text">
+                <strong>IT Helpdesk</strong>
+                <small>Support console</small>
+            </span>
+        </a>
+
+        <div class="app-nav-wrap">
+            <partial name="_SidebarNav" />
+        </div>
+
+        <div class="app-sidebar-footer">
+            <div class="app-user">
+                <div class="app-avatar">@initials</div>
+                <div class="app-user-meta">
+                    <strong>@userName</strong>
+                    <small>@roleText</small>
+                </div>
+            </div>
+            <a class="app-signout" asp-controller="Account" asp-action="Logoff">
+                <i class="bi bi-box-arrow-right"></i> Sign out
+            </a>
+        </div>
+    </aside>
+
+    <div class="app-backdrop" data-app-backdrop></div>
+
+    <header class="app-topbar">
+        <button class="app-icon-btn app-topbar-mobile" type="button" data-app-sidebar-toggle
+                aria-controls="appSidebar" aria-expanded="false" aria-label="Open navigation">
+            <i class="bi bi-list"></i>
+        </button>
+
+        <div class="app-topbar-title">
+            <small>IT Helpdesk</small>
+            <strong>Support console</strong>
+        </div>
+
+        <div class="app-topbar-spacer"></div>
+
+        <a class="btn btn-primary app-new-ticket d-none d-md-inline-flex" asp-controller="Ticket" asp-action="CreateTicket">
+            <i class="bi bi-plus-lg me-1"></i> New ticket
+        </a>
+
+        <div class="app-account">
+            <div class="app-account-meta">
+                <strong>@userName</strong>
+                <small>@roleText</small>
+            </div>
+            <div class="app-avatar" title="@userName">@initials</div>
+        </div>
+    </header>
+
+    <main class="app-main" id="mainContent">
+        <div class="app-content">
+            @RenderBody()
+        </div>
+    </main>
+
+    <script src="~/lib/jquery/jquery.min.js"></script>
+    <script src="~/lib/jquery/jquery.validate.min.js"></script>
+    <script src="~/lib/jquery/jquery.validate.unobtrusive.min.js"></script>
     <script src="~/lib/bootstrap/umd/popper.js"></script>
     <script src="~/lib/bootstrap/js/bootstrap.min.js"></script>
-    <link href="~/lib/bootstrap/font/bootstrap-icons.min.css" rel="stylesheet" />
-    <title>IT Helpdesk</title>
-</head>
-<body>
+    <script>
+        (function () {
+            var body = document.body;
+            var sidebar = document.getElementById('appSidebar');
+            var backdrop = document.querySelector('[data-app-backdrop]');
+            var toggle = document.querySelector('[data-app-sidebar-toggle]');
 
-    <div class="container mt-10">
-        @RenderBody()
-    </div>
+            function setSidebar(open) {
+                body.classList.toggle('app-sidebar-open', open);
+                if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            }
 
+            if (toggle) toggle.addEventListener('click', function () {
+                setSidebar(!body.classList.contains('app-sidebar-open'));
+            });
+            if (backdrop) backdrop.addEventListener('click', function () { setSidebar(false); });
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape') setSidebar(false);
+            });
+            document.querySelectorAll('.app-nav a').forEach(function (link) {
+                link.addEventListener('click', function () {
+                    if (window.matchMedia('(max-width: 991.98px)').matches) setSidebar(false);
+                });
+            });
+        })();
+    </script>
+    @RenderSection("BootstrapTableScripts", false)
+    @RenderSection("MoreScripts", false)
+    @RenderSection("Scripts", false)
 </body>
 </html>

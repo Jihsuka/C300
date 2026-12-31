@@ -1,14 +1,10 @@
-@model C300.Models.MyLeaveRequestViewModel
+﻿@model C300.Models.MyLeaveRequestViewModel
 @using System.Security.Claims
 @{
     ViewData["Title"] = "My Leave Request";
 }
 
-<div class="row">
-    <div class="col-md-3">
-        <partial name="_SidebarNav" />
-    </div>
-    <div class="col-md-9">
+
         <h1 class="h3">My Leave Request</h1>
         <form asp-action="MyLeaveRequest" method="post">
             <div asp-validation-summary="All" class="text-danger"></div>
@@ -70,5 +66,3 @@
                 </table>
             </div>
         }
-    </div>
-</div>

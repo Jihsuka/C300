@@ -1,7 +1,7 @@
 ﻿@model List<Faqmodel>
 
 @{
-    Layout = "_Ticket";
+    Layout = "_Layout";
 }
 
 @if (TempData["Message"] != null)
@@ -11,69 +11,7 @@
     </div>
 }
 
-<!DOCTYPE html>
-<html>
-<head>
-    <title>FAQ</title>
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css"> 
-    <style>
-        body {
-            background-color: #f8f9fa;
-        }
 
-        .search-bar {
-            margin-top: 20px;
-        }
-
-        .faq-list {
-            margin-top: 30px;
-        }
-
-        .faq-item {
-            border: none;
-        }
-
-        .faq-link {
-            font-weight: bold;
-            color: #333;
-            text-decoration: none;
-            transition: color 0.3s;
-        }
-
-            .faq-link:hover {
-                color: #007bff;
-            }
-
-        .admin-actions {
-            display: none;
-        }
-
-        .faq-item:hover .admin-actions {
-            display: inline;
-        }
-    </style>
-    <script>
-        function searchFAQ() {
-            var input, filter, ul, li, a, i, txtValue;
-            input = document.getElementById('searchInput'); /* grab the input by user*/
-            filter = input.value.toUpperCase(); /* change it to upper case*/
-            ul = document.getElementById("faqList"); /*pull the data from the table*/
-            li = ul.getElementsByTagName('li'); /* filter the result and output it*/
-
-            for (i = 0; i < li.length; i++) {
-                a = li[i].getElementsByTagName("a")[0];
-                txtValue = a.textContent || a.innerText;
-                if (txtValue.toUpperCase().indexOf(filter) > -1) { /* set the position to -1 so that it will start at position 0 */
-                    li[i].style.display = "";
-                } else {
-                    li[i].style.display = "none";
-                }
-            }
-        }
-    </script>
-</head>
-<body>
     <div class="container">
         <h1 class="mt-4">FAQ</h1>
         <input type="text" id="searchInput" onkeyup="searchFAQ()" placeholder="Search by topic" class="form-control mt-4">
@@ -102,5 +40,23 @@
 
     <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>
-</body>
-</html>
+
+<script>
+        function searchFAQ() {
+            var input, filter, ul, li, a, i, txtValue;
+            input = document.getElementById('searchInput'); /* grab the input by user*/
+            filter = input.value.toUpperCase(); /* change it to upper case*/
+            ul = document.getElementById("faqList"); /*pull the data from the table*/
+            li = ul.getElementsByTagName('li'); /* filter the result and output it*/
+
+            for (i = 0; i < li.length; i++) {
+                a = li[i].getElementsByTagName("a")[0];
+                txtValue = a.textContent || a.innerText;
+                if (txtValue.toUpperCase().indexOf(filter) > -1) { /* set the position to -1 so that it will start at position 0 */
+                    li[i].style.display = "";
+                } else {
+                    li[i].style.display = "none";
+                }
+            }
+        }
+    </script>

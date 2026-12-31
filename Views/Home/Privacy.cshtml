@@ -1,47 +1,26 @@
-﻿<!DOCTYPE html>
-<html>
-<head>
-    <title>IT Helpdesk System</title>
-    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/css/bootstrap.min.css">
-</head>
-<body>
-    <!-- Navigation Bar -->
-    <nav class="navbar navbar-expand-lg navbar-light bg-light">
-        <a class="navbar-brand" href="#">IT Helpdesk System</a>
-        <ul class="navbar-nav ml-auto">
-            <li class="nav-item">
-                <a class="nav-link" href="/Home/LogTicket">Log Ticket</a>
-            </li>
-            <li class="nav-item">
-                <a class="nav-link" href="/Faq/faq">FAQ</a>
-            </li>
-            <li class="nav-item">
-                <button class="btn btn-primary" onclick="logout()">Logout</button>
-            </li>
-        </ul>
-    </nav>
+﻿@{
+    Layout = "_PublicLayout";
+    ViewData["Title"] = "Privacy";
+}
 
-    <!-- Page Content -->
-    <div class="container">
-        <h1>Welcome to the IT Helpdesk System</h1>
-        <p>Explore the features of our helpdesk system:</p>
-        <ul>
-            <li>Log a ticket to report technical issues or seek assistance.</li>
-            <li>Visit the FAQ page to find answers to commonly asked questions.</li>
-            <li>Use the logout button to securely sign out of the system.</li>
-        </ul>
+<div class="public-hero">
+    <div class="container-fluid py-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="card">
+                    <div class="card-body p-4 p-md-5">
+                        <h1 class="h3 mb-3">Privacy</h1>
+                        <p class="text-muted">
+                            The IT Helpdesk system processes the information needed to support your requests,
+                            including contact details, ticket descriptions and resolution notes.
+                        </p>
+                        <p class="text-muted mb-0">
+                            Access is limited to staff who need it to provide support. Please do not include
+                            sensitive credentials in ticket descriptions.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
-
-    <!-- Include the full version of jQuery instead of the slim version -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.0.0/dist/js/bootstrap.min.js"></script>
-    <script>
-        function logout() {
-            // Perform logout actions here
-            alert('Logout button clicked!');
-            // Redirect to the login page
-            window.location.href = 'Index'; // Replace with your login page URL
-        }
-    </script>
-</body>
-</html>
+</div>

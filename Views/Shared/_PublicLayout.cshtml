@@ -1,0 +1,52 @@
+@{
+    var pageTitle = ViewData["Title"] ?? "IT Helpdesk";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@pageTitle · IT Helpdesk</title>
+    <link href="~/lib/bootstrap/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="~/lib/bootstrap/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <link href="~/css/site.css" rel="stylesheet" />
+</head>
+<body class="app-public-body">
+    <header class="public-header">
+        <a class="public-brand" asp-controller="Home" asp-action="Index">
+            <img src="~/images/4969093.png" alt="IT Helpdesk" />
+            <span>IT Helpdesk</span>
+        </a>
+        <nav class="public-nav" aria-label="Public">
+            <a asp-controller="Ticket" asp-action="CreateTicket">Log a ticket</a>
+            <a asp-controller="Faq" asp-action="Index">FAQ</a>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <a asp-controller="Dashboard" asp-action="Index">Dashboard</a>
+            }
+            else
+            {
+                <a class="btn btn-primary btn-sm" asp-controller="Account" asp-action="LoginV2">Sign in</a>
+            }
+        </nav>
+    </header>
+
+    <main class="public-main">
+        @RenderBody()
+    </main>
+
+    <footer class="public-footer">
+        <div class="container-fluid">
+            <div class="d-flex flex-wrap justify-content-between gap-2">
+                <span>IT Helpdesk · Support console</span>
+                <span>© @DateTime.UtcNow.Year</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="~/lib/bootstrap/umd/popper.js"></script>
+    <script src="~/lib/bootstrap/js/bootstrap.min.js"></script>
+    @RenderSection("Scripts", false)
+</body>
+</html>

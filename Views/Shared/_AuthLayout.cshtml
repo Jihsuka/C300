@@ -1,0 +1,67 @@
+@{
+    var pageTitle = ViewData["Title"] ?? "Welcome";
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@pageTitle · IT Helpdesk</title>
+    <link href="~/lib/bootstrap/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="~/lib/bootstrap/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <link href="~/css/site.css" rel="stylesheet" />
+</head>
+<body class="app-auth-body">
+    <div class="auth-shell">
+        <aside class="auth-aside">
+            <a class="auth-brand" asp-controller="Home" asp-action="Index">
+                <img src="~/images/4969093.png" alt="IT Helpdesk" />
+                <span>
+                    <strong>IT Helpdesk</strong>
+                    <small>Support console</small>
+                </span>
+            </a>
+
+            <div class="auth-content">
+                <div class="eyebrow">IT service, simplified</div>
+                <h1>Every request, one clear place.</h1>
+                <p>
+                    Log a ticket, find answers in the knowledge base, and follow progress without chasing people.
+                </p>
+                <div class="auth-features">
+                    <div class="auth-feature">
+                        <i class="bi bi-ticket"></i>
+                        <span>Submit a request in under a minute with clear impact and urgency.</span>
+                    </div>
+                    <div class="auth-feature">
+                        <i class="bi bi-journal-text"></i>
+                        <span>Search approved answers and resolve common issues quickly.</span>
+                    </div>
+                    <div class="auth-feature">
+                        <i class="bi bi-shield-check"></i>
+                        <span>Track status, SLA timing and ownership in one view.</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="auth-aside-footer">
+                IT Helpdesk · For staff and students
+            </div>
+        </aside>
+
+        <main class="auth-main">
+            <div class="auth-wrap">
+                @RenderBody()
+            </div>
+        </main>
+    </div>
+
+    <script src="~/lib/jquery/jquery.min.js"></script>
+    <script src="~/lib/jquery/jquery.validate.min.js"></script>
+    <script src="~/lib/jquery/jquery.validate.unobtrusive.min.js"></script>
+    <script src="~/lib/bootstrap/umd/popper.js"></script>
+    <script src="~/lib/bootstrap/js/bootstrap.min.js"></script>
+    @RenderSection("Scripts", false)
+</body>
+</html>

@@ -1,65 +1,107 @@
-﻿@using C300.Submissions
+﻿@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    bool isHelpdesk = User.IsInRole("helpdesk") || User.IsInRole("admin");
+    bool isAdmin = User.IsInRole("admin");
 
-<!-- Sidebar navigation partial — rendered inside _Layout sidebar -->
-<nav aria-label="Main">
-    <a asp-controller="Dashboard" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Dashboard" ? "active" : "")">
-        <i class="bi bi-speedometer2"></i> Dashboard
-    </a>
+    string Active(string controllerName, string actionName = null)
+        => controller == controllerName && (actionName == null || action == actionName) ? "active" : "";
+}
 
-    <h6>Tickets</h6>
-    <a asp-controller="Ticket" asp-action="TicketIndex" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "TicketIndex" ? "active" : "")">
-        <i class="bi bi-inbox"></i> My Tickets
-    </a>
-    <a asp-controller="Ticket" asp-action="CreateTicket" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "CreateTicket" ? "active" : "")">
-        <i class="bi bi-plus-circle"></i> New Ticket
-    </a>
+<div class="app-nav-scroll">
+    <div class="app-nav-section">
+        <div class="app-nav-label">Overview</div>
+        <a asp-controller="Dashboard" asp-action="Index" class="@Active("Dashboard")">
+            <i class="bi bi-speedometer2"></i><span>Dashboard</span>
+        </a>
+    </div>
 
-    @if (User.IsInRole("helpdesk") || User.IsInRole("admin"))
+    <div class="app-nav-section">
+        <div class="app-nav-label">Tickets</div>
+        <a asp-controller="Ticket" asp-action="TicketIndex" class="@Active("Ticket", "TicketIndex")">
+            <i class="bi bi-inbox"></i><span>My Tickets</span>
+        </a>
+        @if (isHelpdesk)
+        {
+            <a asp-controller="Ticket" asp-action="Index" class="@Active("Ticket", "Index")">
+                <i class="bi bi-stack"></i><span>All tickets</span>
+            </a>
+        }
+        <a asp-controller="Ticket" asp-action="CreateTicket" class="@Active("Ticket", "CreateTicket")">
+            <i class="bi bi-plus-circle"></i><span>New Ticket</span>
+        </a>
+    </div>
+
+    @if (isHelpdesk)
     {
-        <h6>Helpdesk</h6>
-        <a asp-controller="Chart" asp-action="Status" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Chart" ? "active" : "")">
-            <i class="bi bi-bar-chart"></i> Analytics
-        </a>
-        <a asp-controller="Account" asp-action="LeaveRequests" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "LeaveRequests" ? "active" : "")">
-            <i class="bi bi-calendar3"></i> Absences
-        </a>
-        <a asp-controller="Ticket" asp-action="IngestEmail" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "IngestEmail" ? "active" : "")">
-            <i class="bi bi-envelope-paper"></i> Ingest email
-        </a>
-        <a asp-controller="Ticket" asp-action="CsatReport" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "CsatReport" ? "active" : "")">
-            <i class="bi bi-star"></i> CSAT report
-        </a>
-        <a asp-controller="Ticket" asp-action="AuditLog" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "AuditLog" ? "active" : "")">
-            <i class="bi bi-shield-check"></i> Audit log
-        </a>
-        <a asp-controller="Ticket" asp-action="OperationsReport" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "OperationsReport" ? "active" : "")">
-            <i class="bi bi-graph-up"></i> Operations
-        </a>
-        <a asp-controller="Enterprise" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Enterprise" ? "active" : "")">
-            <i class="bi bi-diagram-3"></i> Enterprise
-        </a>
+        <div class="app-nav-section">
+            <div class="app-nav-label">Helpdesk</div>
+            <a asp-controller="Chart" asp-action="Status" class="@Active("Chart", "Status")">
+                <i class="bi bi-bar-chart"></i><span>Analytics</span>
+            </a>
+            <a asp-controller="Chart" asp-action="Category" class="@Active("Chart", "Category")">
+                <i class="bi bi-pie-chart"></i><span>Visualisations</span>
+            </a>
+            <a asp-controller="Account" asp-action="LeaveRequests" class="@Active("Account", "LeaveRequests")">
+                <i class="bi bi-calendar3"></i><span>Absences</span>
+            </a>
+            <a asp-controller="Account" asp-action="ViewLeave" class="@Active("Account", "ViewLeave")">
+                <i class="bi bi-calendar2-week"></i><span>View absences</span>
+            </a>
+            <a asp-controller="Ticket" asp-action="IngestEmail" class="@Active("Ticket", "IngestEmail")">
+                <i class="bi bi-envelope-paper"></i><span>Ingest email</span>
+            </a>
+            <a asp-controller="Ticket" asp-action="CsatReport" class="@Active("Ticket", "CsatReport")">
+                <i class="bi bi-star"></i><span>CSAT report</span>
+            </a>
+            <a asp-controller="Ticket" asp-action="AuditLog" class="@Active("Ticket", "AuditLog")">
+                <i class="bi bi-shield-check"></i><span>Audit log</span>
+            </a>
+            <a asp-controller="Ticket" asp-action="OperationsReport" class="@Active("Ticket", "OperationsReport")">
+                <i class="bi bi-graph-up"></i><span>Operations</span>
+            </a>
+            <a asp-controller="Enterprise" asp-action="Index" class="@Active("Enterprise")">
+                <i class="bi bi-diagram-3"></i><span>Enterprise</span>
+            </a>
+        </div>
     }
 
-    <a asp-controller="Account" asp-action="Notifications" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "Notifications" ? "active" : "")">
-            <i class="bi bi-bell"></i> Notifications
+    <div class="app-nav-section">
+        <div class="app-nav-label">Account</div>
+        <a asp-controller="Account" asp-action="Notifications" class="@Active("Account", "Notifications")">
+            <i class="bi bi-bell"></i><span>Notifications</span>
         </a>
+        <a asp-controller="Account" asp-action="MyLeaveRequest" class="@Active("Account", "MyLeaveRequest")">
+            <i class="bi bi-calendar-check"></i><span>My leave</span>
+        </a>
+    </div>
 
-    <h6>Support</h6>
-    <a asp-controller="Ticket" asp-action="KnowledgeIndex" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "KnowledgeIndex" ? "active" : "")">
-        <i class="bi bi-journal-text"></i> Knowledge
-    </a>
-    <a asp-controller="Faq" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Faq" ? "active" : "")">
-        <i class="bi bi-question-circle"></i> FAQ
-    </a>
+    <div class="app-nav-section">
+        <div class="app-nav-label">Support</div>
+        <a asp-controller="Ticket" asp-action="KnowledgeIndex" class="@Active("Ticket", "KnowledgeIndex")">
+            <i class="bi bi-journal-text"></i><span>Knowledge</span>
+        </a>
+        <a asp-controller="Faq" asp-action="Index" class="@Active("Faq", "Index")">
+            <i class="bi bi-question-circle"></i><span>FAQ</span>
+        </a>
+    </div>
 
-    @if (User.IsInRole("admin"))
+    @if (isAdmin)
     {
-        <h6>Administration</h6>
-        <a asp-controller="Account" asp-action="UsersV2" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "UsersV2" ? "active" : "")">
-            <i class="bi bi-people"></i> Users
-        </a>
-        <a asp-controller="Account" asp-action="CreateNotificationForm" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "CreateNotificationForm" ? "active" : "")">
-            <i class="bi bi-megaphone"></i> Create Notification
-        </a>
+        <div class="app-nav-section">
+            <div class="app-nav-label">Administration</div>
+            <a asp-controller="Account" asp-action="UsersV2" class="@Active("Account", "UsersV2")">
+                <i class="bi bi-people"></i><span>Users</span>
+            </a>
+            <a asp-controller="Account" asp-action="StaffRegister" class="@Active("Account", "StaffRegister")">
+                <i class="bi bi-person-plus"></i><span>Register staff</span>
+            </a>
+            <a asp-controller="Account" asp-action="CreateNotificationForm" class="@Active("Account", "CreateNotificationForm")">
+                <i class="bi bi-megaphone"></i><span>Create Notification</span>
+            </a>
+            <a asp-controller="Faq" asp-action="Create" class="@Active("Faq", "Create")">
+                <i class="bi bi-journal-plus"></i><span>Create FAQ</span>
+            </a>
+        </div>
     }
-</nav>
+</div>
