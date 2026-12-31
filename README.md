@@ -1,4 +1,4 @@
-# 🎫 C300 — IT Helpdesk Ticketing System
+﻿# 🎫 C300 — IT Helpdesk Ticketing System
 
 A full-stack IT support portal built with **ASP.NET Core MVC**, **Razor (CSHTML)**, and **PostgreSQL**. Students and staff can log IT support tickets, track their progress, and receive resolutions, with an admin/helpdesk management layer.
 
@@ -29,7 +29,7 @@ A full-stack IT support portal built with **ASP.NET Core MVC**, **Razor (CSHTML)
 - 💬 **Comments and attachments** — public/internal comments, file uploads with type/size limits, and per-ticket history.
 - 📎 **Ticket history** — status changes, assignments, comments, and resolutions are recorded.
 - 🤖 **Least-loaded assignment** — new tickets are assigned to the available helpdesk member with the fewest open tickets, excluding staff on leave.
-- ⏱️ **SLA visibility** — priority-based response targets (Critical 1h, High 4h, Medium 8h, Low 24h) are shown as due/overdue on ticket lists and detail pages. This is display/visibility, not automated escalation.
+- ⏱️ **SLA engine** — priority/category policies, business hours/holidays, first-response tracking, breach/escalation, and background in-app notifications; due/overdue states are shown on ticket lists and detail pages.
 - 📅 **Leave of Absence (LOA)** — helpdesk staff submit leave; admins approve/reject; on-leave staff are excluded from assignment.
 - 📢 **Notifications** — admin announcements, ticket updates, leave decisions, and assignment notices; users can mark notifications read.
 - 🔑 **Password reset tokens** — hashed, single-use, expiring tokens; the reset flow is wired end to end.
@@ -164,7 +164,7 @@ Open `http://localhost:5275`.
 dotnet test C300.Tests/C300.Tests.csproj
 ```
 
-The suite covers the ticket state machine, SLA targets/breaches, and least-loaded assignment.
+The suite covers the ticket state machine, SLA business-hour math/policies/breach-escalation, and least-loaded assignment.
 
 ---
 
@@ -234,7 +234,7 @@ See [`SECURITY.md`](SECURITY.md) for the detailed security notes and residual ri
 | Legacy SQL Server paths | Old `DBUtl`/schema/helpers remain and `System.Data.SqlClient` 4.8.5 has a known advisory | Remove/isolate legacy paths; migrate to `Microsoft.Data.SqlClient` or drop the package |
 | SMTP | Optional; local dev shows a reset link when no mail is configured | Configure a real SMTP relay/app password and remove the demo link in production |
 | TLS/transport | Local HTTP; HTTPS redirection/HSTS not enforced in the dev profile | Enforce HTTPS, HSTS, secure cookies, and a reverse proxy |
-| SLA | Targets are displayed; there is no automatic escalation/closure policy | Add escalation/notification jobs and tests if SLA enforcement is required |
+| SLA | Policies, business hours/holidays, first response, breach/escalation, and in-app notifications are implemented; email delivery and automatic closure remain manual | Add SMTP delivery and optional auto-closure if required |
 | Attachments | Stored locally under `TicketAttachments/`; no virus scanning/object storage | Add malware scanning, object storage, retention, and access controls |
 | Test credentials | Seeded demo accounts/passwords | Rotate/seed per environment; remove demo accounts |
 | Production hardening | This is a local/helpdesk prototype | Add rate limiting, audit logging, backups, monitoring, and a proper deployment pipeline |

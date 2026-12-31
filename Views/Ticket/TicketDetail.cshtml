@@ -27,9 +27,32 @@
             <div class="card-body">
                 <p class="mb-1"><strong>Submitted by:</strong> @ticket.SubmittedById</p>
                 <p class="mb-1"><strong>Assigned to:</strong> @(string.IsNullOrEmpty(ticket.AssignedHelpdeskId) ? "Unassigned" : ticket.AssignedHelpdeskId)</p>
-                <p class="mb-1"><strong>Submitted:</strong> @ticket.SubmittedAt.ToString("g")</p>
-                <p class="mb-1"><strong>Last updated:</strong> @ticket.LastUpdatedAt.ToString("g")</p>
-                <p class="mb-1"><strong>SLA:</strong> @(ticket.SlaBreached ? "Overdue — due " : "Due ") @ticket.SlaDueAt.ToString("g")</p>
+                <p class="mb-1"><strong>Submitted:</strong> @ticket.SubmittedAt.ToLocalTime().ToString("g")</p>
+                <p class="mb-1"><strong>Last updated:</strong> @ticket.LastUpdatedAt.ToLocalTime().ToString("g")</p>
+                <p class="mb-1">
+                    <strong>SLA:</strong>
+                    @if (ticket.SlaState == TicketSlaState.Completed)
+                    {
+                        <span class="badge bg-secondary">Completed</span>
+                    }
+                    else if (ticket.SlaState == TicketSlaState.Breached || ticket.SlaState == TicketSlaState.Escalated)
+                    {
+                        <span class="badge bg-danger">Overdue</span>
+                    }
+                    else if (ticket.SlaState == TicketSlaState.AtRisk)
+                    {
+                        <span class="badge bg-warning text-dark">At risk</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-success text-dark">On track</span>
+                    }
+                    <span class="text-muted">
+                        (response @((ticket.ResponseDueAt ?? ticket.SlaDueAt).ToString("g")),
+                         resolution @((ticket.ResolutionDueAt ?? ticket.SlaDueAt).ToString("g")))
+                    </span>
+                </p>
+                <p class="mb-1"><strong>First response:</strong> @(ticket.FirstResponseAt?.ToString("g") ?? "Not yet")</p>
                 @if (ticket.ResolvedAt.HasValue)
                 {
                     <p class="mb-1"><strong>Resolved:</strong> @ticket.ResolvedAt.Value.ToString("g")</p>
@@ -69,7 +92,7 @@
                                         <span class="badge bg-warning text-dark">Internal</span>
                                     }
                                 </div>
-                                <small class="text-muted">@comment.PostedAt.ToString("g")</small>
+                                <small class="text-muted">@comment.PostedAt.ToLocalTime().ToString("g")</small>
                             </div>
                             <div class="mt-1">@comment.Body</div>
                         </div>
@@ -106,7 +129,7 @@
                         {
                             <li>
                                 <a asp-action="DownloadAttachment" asp-route-id="@attachment.Pid">@attachment.FileName</a>
-                                <small class="text-muted">(@((attachment.SizeBytes / 1024.0 / 1024.0).ToString("F2")) MB, uploaded @attachment.UploadedAt.ToString("g"))</small>
+                                <small class="text-muted">(@((attachment.SizeBytes / 1024.0 / 1024.0).ToString("F2")) MB, uploaded @attachment.UploadedAt.ToLocalTime().ToString("g"))</small>
                             </li>
                         }
                     </ul>
@@ -138,7 +161,7 @@
                         @foreach (var entry in Model.History)
                         {
                             <tr>
-                                <td>@entry.ChangedAt.ToString("g")</td>
+                                <td>@entry.ChangedAt.ToLocalTime().ToString("g")</td>
                                 <td>@(entry.FromStatus?.ToString() ?? "-")</td>
                                 <td>@entry.ToStatus</td>
                                 <td>@entry.ChangedById</td>

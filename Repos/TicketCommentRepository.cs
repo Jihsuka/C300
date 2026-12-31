@@ -15,7 +15,7 @@ public class TicketCommentRepository
 
     public async Task<List<TicketComment>> GetForTicketAsync(int ticketId, bool includeInternal, CancellationToken ct = default)
     {
-        string sql = "SELECT * FROM TicketComment WHERE TicketId = @Id AND IsInternal = @IncludeInternal ORDER BY PostedAt ASC";
+        string sql = "SELECT * FROM TicketComment WHERE TicketId = @Id AND (IsInternal = false OR @IncludeInternal) ORDER BY PostedAt ASC";
 
         var rows = await Db.QueryAsync(sql, new { Id = ticketId, IncludeInternal = includeInternal }, ct);
         return rows.Select(r => new TicketComment

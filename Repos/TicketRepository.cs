@@ -2,6 +2,7 @@
 using C300.Submissions;
 using C300.Utils;
 using Dapper;
+using Npgsql;
 using Microsoft.Extensions.Configuration;
 
 namespace C300.Repos;
@@ -19,9 +20,17 @@ public class TicketRepository
     {
         var row = await Db.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT t.*,
+                     s.response_due_at AS sla_response_due_at,
+                     s.resolution_due_at AS sla_resolution_due_at,
+                     s.first_response_at AS sla_first_response_at,
+                     s.resolved_at AS sla_resolved_at,
+                     s.closed_at AS sla_closed_at,
+                     s.state AS sla_state,
+                     s.escalated_at AS sla_escalated_at,
                      COALESCE((SELECT COUNT(*) FROM TicketComment c WHERE c.TicketId = t.Pid), 0) AS CommentCount,
                      COALESCE((SELECT COUNT(*) FROM TicketAttachment a WHERE a.TicketId = t.Pid), 0) AS AttachmentCount
               FROM Ticket t
+              LEFT JOIN ticket_sla s ON s.ticket_id = t.Pid
               WHERE t.Pid = @Id",
             new { Id = ticketId },
             cancellationToken);
@@ -33,11 +42,19 @@ public class TicketRepository
     {
         var row = await Db.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT t.*,
+                     s.response_due_at AS sla_response_due_at,
+                     s.resolution_due_at AS sla_resolution_due_at,
+                     s.first_response_at AS sla_first_response_at,
+                     s.resolved_at AS sla_resolved_at,
+                     s.closed_at AS sla_closed_at,
+                     s.state AS sla_state,
+                     s.escalated_at AS sla_escalated_at,
                      U1.UserId AS SubmittedByName,
                      U2.UserId AS AssignedHelpdeskName,
                      COALESCE((SELECT COUNT(*) FROM TicketComment c WHERE c.TicketId = t.Pid), 0) AS CommentCount,
                      COALESCE((SELECT COUNT(*) FROM TicketAttachment a WHERE a.TicketId = t.Pid), 0) AS AttachmentCount
               FROM Ticket t
+              LEFT JOIN ticket_sla s ON s.ticket_id = t.Pid
               LEFT JOIN ITuser U1 ON t.SUBMITTEDBYID = U1.UserId
               LEFT JOIN ITuser U2 ON t.ASSIGNEDTO = U2.UserId
               WHERE t.Pid = @Id",
@@ -86,8 +103,16 @@ public class TicketRepository
                      t.RESOLVEDAT AS ResolvedAt,
                      t.CLOSEDAT AS ClosedAt,
                      t.LASTUPDATEDAT AS LastUpdatedAt,
-                     t.SOLUTION AS Solution
+                     t.SOLUTION AS Solution,
+                     s.response_due_at AS sla_response_due_at,
+                     s.resolution_due_at AS sla_resolution_due_at,
+                     s.first_response_at AS sla_first_response_at,
+                     s.resolved_at AS sla_resolved_at,
+                     s.closed_at AS sla_closed_at,
+                     s.state AS sla_state,
+                     s.escalated_at AS sla_escalated_at
               FROM Ticket t
+              LEFT JOIN ticket_sla s ON s.ticket_id = t.Pid
               LEFT JOIN ITuser U1 ON t.SUBMITTEDBYID = U1.UserId
               LEFT JOIN ITuser U2 ON t.ASSIGNEDTO = U2.UserId
               WHERE (@Status::text IS NULL OR t.STATUS = @Status::text)
@@ -152,6 +177,8 @@ public class TicketRepository
                     ChangedAt = ticket.SubmittedAt
                 },
                 tx);
+
+            await AddSlaForNewTicketAsync(conn, tx, ticket, cancellationToken);
 
             return ticket;
         }, cancellationToken);
@@ -366,6 +393,8 @@ public class TicketRepository
                 },
                 tx);
 
+            await ApplyTransitionSlaAsync(conn, tx, ticketId, from, newStatus, now, cancellationToken);
+
             return true;
         }, cancellationToken);
     }
@@ -426,10 +455,395 @@ public class TicketRepository
         }).ToList();
     }
 
+    private TimeZoneInfo SlaTimeZone() =>
+        TimeZoneInfo.FindSystemTimeZoneById(_config["Sla:TimeZone"] ?? "Asia/Kuala_Lumpur");
+
+    private TimeSpan SlaWorkStart() =>
+        TimeSpan.TryParse(_config["Sla:WorkStart"], out var start) ? start : TimeSpan.FromHours(9);
+
+    private TimeSpan SlaWorkEnd() =>
+        TimeSpan.TryParse(_config["Sla:WorkEnd"], out var end) ? end : TimeSpan.FromHours(17);
+
+    private static async Task<SlaPolicy?> GetPolicyOnConnAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        ThreatLevel priority,
+        string? category,
+        CancellationToken ct)
+    {
+        var row = await conn.QuerySingleOrDefaultAsync<dynamic>(
+            @"SELECT * FROM sla_policy
+              WHERE is_active
+                AND priority = @Priority
+                AND (category = @Category OR category IS NULL)
+              ORDER BY CASE WHEN category = @Category THEN 0 ELSE 1 END, pid
+              LIMIT 1",
+            new { Priority = priority.ToString(), Category = category },
+            tx);
+
+        return row is null ? null : MapSlaPolicy(row);
+    }
+
+    private static SlaPolicy MapSlaPolicy(dynamic row) => new()
+    {
+        Pid = Convert.ToInt32(row.pid),
+        Priority = TryParseEnum<ThreatLevel>(row.priority) ?? ThreatLevel.Medium,
+        Category = Convert.ToString(row.category),
+        ResponseMinutes = Convert.ToInt32(row.response_minutes),
+        ResolutionMinutes = Convert.ToInt32(row.resolution_minutes),
+        EscalateAfterResponseMinutes = GetNullableInt(row.escalate_after_response_minutes),
+        IsActive = Convert.ToBoolean(row.is_active)
+    };
+
+    private static async Task<HashSet<DateOnly>> GetClosedDatesOnConnAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken ct)
+    {
+        var rows = await conn.QueryAsync<dynamic>(
+            "SELECT calendar_date FROM business_calendar WHERE is_closed AND calendar_date BETWEEN @From AND @To",
+            new { From = fromUtc.Date, To = toUtc.Date },
+            tx);
+
+        return rows
+            .Select(row => (DateOnly)DateOnly.FromDateTime(Convert.ToDateTime(row.calendar_date)))
+            .ToHashSet();
+    }
+
+    private static async Task<HashSet<DateOnly>> GetClosedDatesAsync(
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken ct)
+    {
+        var rows = await Db.QueryAsync<dynamic>(
+            "SELECT calendar_date FROM business_calendar WHERE is_closed AND calendar_date BETWEEN @From AND @To",
+            new { From = fromUtc.Date, To = toUtc.Date },
+            ct);
+
+        return rows
+            .Select(row => (DateOnly)DateOnly.FromDateTime(Convert.ToDateTime(row.calendar_date)))
+            .ToHashSet();
+    }
+
+    private (DateTime ResponseDue, DateTime ResolutionDue) CalculateSlaTimes(
+        DateTime startUtc,
+        SlaPolicy policy,
+        IReadOnlySet<DateOnly> closedDates)
+    {
+        var zone = SlaTimeZone();
+        return (
+            SlaCalculator.AddBusinessMinutes(startUtc, policy.ResponseMinutes, zone, SlaWorkStart(), SlaWorkEnd(), closedDates),
+            SlaCalculator.AddBusinessMinutes(startUtc, policy.ResolutionMinutes, zone, SlaWorkStart(), SlaWorkEnd(), closedDates));
+    }
+
+    private async Task AddSlaForNewTicketAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        Ticket ticket,
+        CancellationToken ct)
+    {
+        var policy = await GetPolicyOnConnAsync(conn, tx, ticket.Priority, ticket.Category.ToString(), ct);
+        if (policy is null) return;
+
+        var closed = await GetClosedDatesOnConnAsync(
+            conn,
+            tx,
+            ticket.SubmittedAt.AddDays(-1),
+            ticket.SubmittedAt.AddDays(90),
+            ct);
+        var (responseDue, resolutionDue) = CalculateSlaTimes(ticket.SubmittedAt, policy, closed);
+        var now = DateTime.UtcNow;
+
+        await conn.ExecuteAsync(
+            @"INSERT INTO ticket_sla
+                (ticket_id, policy_pid, response_due_at, resolution_due_at, first_response_at, resolved_at, closed_at, state, escalated_at, created_at, updated_at)
+              VALUES
+                (@TicketId, @PolicyPid, @ResponseDue, @ResolutionDue, NULL, NULL, NULL, 'OnTrack', NULL, @Now, @Now)",
+            new
+            {
+                TicketId = ticket.Pid,
+                PolicyPid = policy.Pid,
+                ResponseDue = responseDue,
+                ResolutionDue = resolutionDue,
+                Now = now
+            },
+            tx);
+
+        ticket.FirstResponseAt = null;
+        ticket.ResponseDueAt = responseDue;
+        ticket.ResolutionDueAt = resolutionDue;
+        ticket.SlaDueAt = responseDue;
+        ticket.SlaBreached = false;
+        ticket.SlaState = TicketSlaState.OnTrack;
+        ticket.SlaEscalatedAt = null;
+    }
+
+    private async Task ApplyTransitionSlaAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        int ticketId,
+        TicketStatus from,
+        TicketStatus to,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var ticket = await conn.QuerySingleOrDefaultAsync<dynamic>(
+            "SELECT PRIORITY, CATEGORY, SUBMITTEDAT, RESOLVEDAT, CLOSEDAT FROM Ticket WHERE Pid = @Id",
+            new { Id = ticketId },
+            tx);
+        if (ticket is null) return;
+
+        var priority = TryParseEnum<ThreatLevel>(ticket.priority) ?? ThreatLevel.Medium;
+        var category = Convert.ToString(ticket.category);
+        var policy = await GetPolicyOnConnAsync(conn, tx, priority, category, ct);
+        if (policy is null) return;
+
+        if (to is TicketStatus.Resolved or TicketStatus.Closed)
+        {
+            var resolved = GetNullableDateTime(ticket.resolvedat);
+            var closed = GetNullableDateTime(ticket.closedat);
+            if (to == TicketStatus.Closed && closed is null) closed = now;
+            if (to == TicketStatus.Resolved) closed = null;
+
+            await conn.ExecuteAsync(
+                "UPDATE ticket_sla SET resolved_at = @Resolved, closed_at = @Closed, state = 'Completed', updated_at = @Now WHERE ticket_id = @Id",
+                new { Resolved = resolved, Closed = closed, Now = now, Id = ticketId },
+                tx);
+            return;
+        }
+
+        if (from is TicketStatus.Resolved or TicketStatus.Closed)
+        {
+            var closed = await GetClosedDatesOnConnAsync(
+                conn,
+                tx,
+                now.AddDays(-1),
+                now.AddDays(90),
+                ct);
+            var zone = SlaTimeZone();
+            var responseDue = SlaCalculator.AddBusinessMinutes(now, policy.ResponseMinutes, zone, SlaWorkStart(), SlaWorkEnd(), closed);
+            var resolutionDue = SlaCalculator.AddBusinessMinutes(now, policy.ResolutionMinutes, zone, SlaWorkStart(), SlaWorkEnd(), closed);
+            await conn.ExecuteAsync(
+                @"UPDATE ticket_sla
+                  SET response_due_at = @ResponseDue,
+                      resolution_due_at = @ResolutionDue,
+                      first_response_at = COALESCE(first_response_at, @Now),
+                      state = 'OnTrack',
+                      escalated_at = NULL,
+                      updated_at = @Now
+                  WHERE ticket_id = @Id",
+                new { ResponseDue = responseDue, ResolutionDue = resolutionDue, Now = now, Id = ticketId },
+                tx);
+            return;
+        }
+
+        await RefreshSlaOnConnAsync(conn, tx, ticketId, now, ct);
+    }
+
+    private async Task<SlaRefreshResult?> RefreshSlaOnConnAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        int ticketId,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var row = await conn.QuerySingleOrDefaultAsync<dynamic>(
+            @"SELECT s.*,
+                     p.pid AS policy_pid,
+                     p.priority AS policy_priority,
+                     p.category AS policy_category,
+                     p.response_minutes,
+                     p.resolution_minutes,
+                     p.escalate_after_response_minutes,
+                     t.Pid AS TicketId,
+                     t.Title,
+                     t.STATUS,
+                     t.ASSIGNEDTO,
+                     t.SUBMITTEDBYID,
+                     t.SUBMITTEDAT AS submittedat
+              FROM ticket_sla s
+              JOIN sla_policy p ON p.pid = s.policy_pid
+              JOIN Ticket t ON t.Pid = s.ticket_id
+              WHERE s.ticket_id = @Id",
+            new { Id = ticketId },
+            tx);
+
+        if (row is null) return null;
+
+        var policy = new SlaPolicy
+        {
+            Pid = Convert.ToInt32(row.policy_pid),
+            Priority = TryParseEnum<ThreatLevel>(row.policy_priority) ?? ThreatLevel.Medium,
+            Category = Convert.ToString(row.policy_category),
+            ResponseMinutes = Convert.ToInt32(row.response_minutes),
+            ResolutionMinutes = Convert.ToInt32(row.resolution_minutes),
+            EscalateAfterResponseMinutes = GetNullableInt(row.escalate_after_response_minutes),
+            IsActive = true
+        };
+
+        var submittedAt = (DateTime)row.submittedat;
+        var closed = await GetClosedDatesOnConnAsync(
+            conn,
+            tx,
+            submittedAt.AddDays(-1),
+            submittedAt.AddDays(90),
+            ct);
+        var (responseDue, resolutionDue) = CalculateSlaTimes(submittedAt, policy, closed);
+        var firstResponse = GetNullableDateTime(row.first_response_at);
+        var resolved = GetNullableDateTime(row.resolved_at);
+        var closedAt = GetNullableDateTime(row.closed_at);
+        var previousEscalatedAt = GetNullableDateTime(row.escalated_at);
+        var newlyBreached = previousEscalatedAt is null
+                            && resolved is null
+                            && closedAt is null
+                            && ((firstResponse is null && now >= responseDue) || now >= resolutionDue);
+
+        var state = TicketSlaState.OnTrack;
+        if (resolved is not null || closedAt is not null)
+        {
+            state = TicketSlaState.Completed;
+        }
+        else if ((firstResponse is null && now >= responseDue) || now >= resolutionDue)
+        {
+            state = TicketSlaState.Breached;
+        }
+        else if (policy.EscalateAfterResponseMinutes is int threshold
+                 && responseDue - now <= TimeSpan.FromMinutes(threshold))
+        {
+            state = TicketSlaState.AtRisk;
+        }
+
+        if (state is TicketSlaState.Breached or TicketSlaState.Escalated)
+        {
+            if (previousEscalatedAt is null)
+            {
+                state = TicketSlaState.Escalated;
+                previousEscalatedAt = now;
+            }
+            else
+            {
+                state = TicketSlaState.Escalated;
+            }
+        }
+        else
+        {
+            previousEscalatedAt = null;
+        }
+
+        await conn.ExecuteAsync(
+            @"UPDATE ticket_sla
+              SET response_due_at = @ResponseDue,
+                  resolution_due_at = @ResolutionDue,
+                  first_response_at = @FirstResponse,
+                  resolved_at = @Resolved,
+                  closed_at = @Closed,
+                  state = @State,
+                  escalated_at = @EscalatedAt,
+                  updated_at = @Now
+              WHERE ticket_id = @Id",
+            new
+            {
+                ResponseDue = responseDue,
+                ResolutionDue = resolutionDue,
+                FirstResponse = firstResponse,
+                Resolved = resolved,
+                Closed = closedAt,
+                State = state.ToString(),
+                EscalatedAt = previousEscalatedAt,
+                Now = now,
+                Id = ticketId
+            },
+            tx);
+
+        return new SlaRefreshResult
+        {
+            TicketId = Convert.ToInt32(row.ticketid),
+            Title = Convert.ToString(row.title) ?? string.Empty,
+            Status = Convert.ToString(row.status) ?? string.Empty,
+            AssignedHelpdeskId = Convert.ToString(row.assignedto),
+            RequesterId = Convert.ToString(row.submittedbyid) ?? string.Empty,
+            State = state,
+            Notify = newlyBreached
+        };
+    }
+
+    private static TicketSlaState ParseSlaState(dynamic? value)
+    {
+        var text = Convert.ToString((object)value) ?? string.Empty;
+        return Enum.TryParse<TicketSlaState>(text, ignoreCase: true, out var state)
+            ? state
+            : TicketSlaState.OnTrack;
+    }
+
+    private static int? GetNullableInt(dynamic? value)
+    {
+        if (value is null || value is DBNull) return null;
+        return Convert.ToInt32(value);
+    }
+
+    public async Task<bool> RecordFirstResponseAsync(
+        int ticketId,
+        DateTime now,
+        CancellationToken cancellationToken = default)
+    {
+        var changed = await Db.ExecuteAsync(
+            "UPDATE ticket_sla SET first_response_at = COALESCE(first_response_at, @Now), updated_at = @Now WHERE ticket_id = @Id",
+            new { Now = now, Id = ticketId },
+            cancellationToken);
+        if (changed == 0) return false;
+
+        await RefreshTicketSlaAsync(ticketId, now, cancellationToken);
+        return true;
+    }
+
+    public async Task<SlaRefreshResult?> RefreshTicketSlaAsync(
+        int ticketId,
+        DateTime now,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await Db.ExecuteInTransactionAsync(
+            async (conn, tx, ct) => await RefreshSlaOnConnAsync(conn, tx, ticketId, now, ct),
+            cancellationToken);
+        return result;
+    }
+
+    public async Task<List<SlaTicket>> GetActiveSlaTicketsAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = await Db.QueryAsync<dynamic>(
+            @"SELECT t.Pid AS TicketId,
+                     t.Title,
+                     t.STATUS AS Status,
+                     t.ASSIGNEDTO AS AssignedHelpdeskId,
+                     t.SUBMITTEDBYID AS RequesterId,
+                     s.state AS State
+              FROM ticket_sla s
+              JOIN Ticket t ON t.Pid = s.ticket_id
+              WHERE t.STATUS IN ('Open', 'Pending')
+                AND s.state <> 'Completed'",
+            cancellationToken: cancellationToken);
+
+        return rows.Select(row => new SlaTicket
+        {
+            TicketId = Convert.ToInt32(row.ticketid),
+            Title = Convert.ToString(row.title) ?? string.Empty,
+            Status = Convert.ToString(row.status) ?? string.Empty,
+            AssignedHelpdeskId = Convert.ToString(row.assignedhelpdeskid),
+            RequesterId = Convert.ToString(row.requesterid) ?? string.Empty,
+            State = ParseSlaState(row.state)
+        }).ToList();
+    }
+
     private static Ticket MapTicket(dynamic row)
     {
         var submittedAt = (DateTime)row.submittedat;
         var priority = TryParseEnum<ThreatLevel>(row.priority) ?? ThreatLevel.Medium;
+        var responseDue = ToDisplayLocal(GetNullableDateTime(row.sla_response_due_at));
+        var resolutionDue = ToDisplayLocal(GetNullableDateTime(row.sla_resolution_due_at));
+        var firstResponse = ToDisplayLocal(GetNullableDateTime(row.sla_first_response_at));
+        var escalatedAt = ToDisplayLocal(GetNullableDateTime(row.sla_escalated_at));
+        var state = ParseSlaState(row.sla_state);
 
         return new Ticket
         {
@@ -441,8 +855,13 @@ public class TicketRepository
         Status = TryParseEnum<TicketStatus>(row.status) ?? TicketStatus.Submitted,
         SubmittedById = Convert.ToString(row.submittedbyid) ?? string.Empty,
         SubmittedAt = submittedAt,
-        SlaDueAt = TicketSla.GetDueAt(submittedAt, priority),
-        SlaBreached = TicketSla.IsBreached(submittedAt, priority),
+        SlaDueAt = responseDue ?? TicketSla.GetDueAt(submittedAt, priority),
+        SlaBreached = state is TicketSlaState.Breached or TicketSlaState.Escalated,
+        FirstResponseAt = firstResponse,
+        ResponseDueAt = responseDue,
+        ResolutionDueAt = resolutionDue,
+        SlaState = state,
+        SlaEscalatedAt = escalatedAt,
         AssignedHelpdeskId = Convert.ToString(row.assignedto),
         Solution = Convert.ToString(row.solution),
         ResolvedAt = (DateTime?)row.resolvedat,
@@ -459,6 +878,11 @@ public class TicketRepository
     {
         var submittedAt = (DateTime)row.submittedat;
         var priority = TryParseEnum<ThreatLevel>(row.priority) ?? ThreatLevel.Medium;
+        var responseDue = ToDisplayLocal(GetNullableDateTime(row.sla_response_due_at));
+        var resolutionDue = ToDisplayLocal(GetNullableDateTime(row.sla_resolution_due_at));
+        var firstResponse = ToDisplayLocal(GetNullableDateTime(row.sla_first_response_at));
+        var escalatedAt = ToDisplayLocal(GetNullableDateTime(row.sla_escalated_at));
+        var state = ParseSlaState(row.sla_state);
 
         return new TicketResult
         {
@@ -473,8 +897,13 @@ public class TicketRepository
         AssignedHelpdeskId = Convert.ToString(row.assignedhelpdeskid),
         AssignedHelpdeskName = Convert.ToString(row.assignedhelpdeskname),
         SubmittedAt = submittedAt,
-        SlaDueAt = TicketSla.GetDueAt(submittedAt, priority),
-        SlaBreached = TicketSla.IsBreached(submittedAt, priority),
+        SlaDueAt = responseDue ?? TicketSla.GetDueAt(submittedAt, priority),
+        SlaBreached = state is TicketSlaState.Breached or TicketSlaState.Escalated,
+        FirstResponseAt = firstResponse,
+        ResponseDueAt = responseDue,
+        ResolutionDueAt = resolutionDue,
+        SlaState = state,
+        SlaEscalatedAt = escalatedAt,
         ResolvedAt = (DateTime?)row.resolvedat,
         ClosedAt = (DateTime?)row.closedat,
         LastUpdatedAt = (DateTime)row.lastupdatedat,
@@ -502,6 +931,14 @@ public class TicketRepository
             "other" => "#7f7f7f",
             _ => new[] { "#4c78a8", "#f58518", "#54a24b", "#e45756", "#72b7b2", "#eeca3b" }[index % 6]
         };
+    }
+
+    private static DateTime? ToDisplayLocal(DateTime? value)
+    {
+        if (value is null) return null;
+        return value.Value.Kind == DateTimeKind.Utc
+            ? TimeZoneInfo.ConvertTimeFromUtc(value.Value, TimeZoneInfo.Local)
+            : value.Value;
     }
 
     private static DateTime? GetNullableDateTime(dynamic? value)

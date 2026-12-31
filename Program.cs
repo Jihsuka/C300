@@ -1,4 +1,4 @@
-global using C300.Models;
+﻿global using C300.Models;
 global using C300.Utils;
 
 global using RP.SOI.DotNet.Utils;
@@ -30,6 +30,7 @@ builder.Services.AddScoped<C300.Repos.NotificationRepository>();
 builder.Services.AddScoped<C300.Repos.PasswordResetTokenRepository>();
 builder.Services.AddScoped<C300.Services.TicketAssignmentService>();
 builder.Services.AddScoped<C300.Utils.EmailService>();
+builder.Services.AddHostedService<C300.Services.SlaBackgroundService>();
 
 // authentication
 

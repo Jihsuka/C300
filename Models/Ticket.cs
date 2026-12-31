@@ -41,6 +41,11 @@ public class Ticket
     /// </summary>
     public DateTime SlaDueAt { get; set; }
     public bool SlaBreached { get; set; }
+    public DateTime? FirstResponseAt { get; set; }
+    public DateTime? ResponseDueAt { get; set; }
+    public DateTime? ResolutionDueAt { get; set; }
+    public TicketSlaState SlaState { get; set; } = TicketSlaState.OnTrack;
+    public DateTime? SlaEscalatedAt { get; set; }
 
     // Extended view fields (filled by JOINs)
     public string? SubmittedByName { get; set; }

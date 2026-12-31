@@ -60,12 +60,9 @@ public class TicketController : Controller
     [Authorize]
     public IActionResult Index()
     {
-        LoadAdhocNotification();
-
-        var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        TempData["UserId"] = userId;
-        DataTable dt = DBUtl.GetTable("SELECT * FROM Ticket ORDER BY DateTime DESC");
-        return View("Index", dt.Rows);
+        // The PostgreSQL-backed ticket list is the supported home page. Keep this
+        // route as a redirect so old links/bookmarks still land on the working UI.
+        return RedirectToAction("TicketIndex");
     }
     #endregion
 
@@ -608,6 +605,9 @@ public class TicketController : Controller
                 TempData["MsgType"] = "danger";
                 return RedirectToAction("TicketDetail", new { id = form.TicketId });
             }
+
+            if (isStaff && !form.IsInternal)
+                await _tickets.RecordFirstResponseAsync(ticket.Pid, DateTime.UtcNow, ct);
 
             await _tickets.TouchAsync(ticket.Pid, ct);
             await NotifyCommentAsync(ticket, comment, user.UserId, ct);

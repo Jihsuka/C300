@@ -1,4 +1,5 @@
 ﻿@model List<C300.Models.TicketResult>
+@using C300.Models
 @using C300.Submissions
 @{
     ViewData["Title"] = "My Tickets";
@@ -51,9 +52,26 @@
                         </td>
                         <td><span class="badge bg-info text-dark">@ticket.Status</span></td>
                         <td>@ticket.Priority</td>
-                        <td>@(ticket.SlaBreached ? "<span class=\"badge bg-danger\">Overdue</span>" : "<span class=\"badge bg-warning text-dark\">Due " + ticket.SlaDueAt.ToString("g") + "</span>")</td>
+                        <td>
+                            @if (ticket.SlaState == TicketSlaState.Completed)
+                            {
+                                <span class="badge bg-secondary">Closed</span>
+                            }
+                            else if (ticket.SlaState == TicketSlaState.Breached || ticket.SlaState == TicketSlaState.Escalated)
+                            {
+                                <span class="badge bg-danger">Overdue</span>
+                            }
+                            else if (ticket.SlaState == TicketSlaState.AtRisk)
+                            {
+                                <span class="badge bg-warning text-dark">At risk</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success text-dark">Due @((ticket.ResponseDueAt ?? ticket.SlaDueAt).ToString("g"))</span>
+                            }
+                        </td>
                         <td>@ticket.Category</td>
-                        <td>@ticket.SubmittedAt.ToString("g")</td>
+                        <td>@ticket.SubmittedAt.ToLocalTime().ToString("g")</td>
                         <td>@(string.IsNullOrEmpty(ticket.AssignedHelpdeskId) ? "Unassigned" : ticket.AssignedHelpdeskId)</td>
                     </tr>
                 }
