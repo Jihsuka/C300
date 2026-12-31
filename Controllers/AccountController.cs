@@ -1,4 +1,4 @@
-using C300.Models;
+﻿using C300.Models;
 using C300.Repos;
 using C300.Submissions;
 using C300.Utils;
@@ -54,7 +54,7 @@ public class AccountController : Controller
     private const string NAME_COL = "UserID";
     private const string EMAIL_COL = "Email";
     private const string REDIRECT_CNTR = "Ticket";
-    private const string REDIRECT_ACTN = "Index";
+    private const string REDIRECT_ACTN = "TicketIndex";
     private const string LOGIN_VIEW = "UserLogin";
 
     #region Login view
@@ -69,33 +69,32 @@ public class AccountController : Controller
     #region Login post
     [AllowAnonymous]
     [HttpPost]
-    public IActionResult Login(LoginModel user)
+    public async Task<IActionResult> Login(LoginModel user)
     {
-        if (!AuthenticateUser(user.UserID, user.Password, out ClaimsPrincipal principal))
+        var auth = await AuthenticateUserAsync(user.UserID, user.Password);
+        if (!auth.Success || auth.Principal is null)
         {
             TempData["Message"] = "Incorrect User ID or Password";
             TempData["MsgType"] = "warning";
             return View(LOGIN_VIEW);
         }
-        else
-        {
-            HttpContext.SignInAsync(
-               CookieAuthenticationDefaults.AuthenticationScheme,
-               principal,
-               new AuthenticationProperties
-               {
-                   IsPersistent = user.RememberMe
-               });
-            DBUtl.ExecSQL(LASTLOGIN_SQL, user.UserID);
 
-            if (TempData["ReturnUrl"] != null)
+        await HttpContext.SignInAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme,
+            auth.Principal,
+            new AuthenticationProperties
             {
-                string returnUrl = TempData["ReturnUrl"]!.ToString()!;
-                if (Url.IsLocalUrl(returnUrl))
-                    return Redirect(returnUrl);
-            }
-            return RedirectToAction(REDIRECT_ACTN, REDIRECT_CNTR);
+                IsPersistent = user.RememberMe
+            });
+        await _users.UpdateLastLoginAsync(user.UserID);
+
+        if (TempData["ReturnUrl"] != null)
+        {
+            string returnUrl = TempData["ReturnUrl"]!.ToString()!;
+            if (Url.IsLocalUrl(returnUrl))
+                return Redirect(returnUrl);
         }
+        return RedirectToAction(REDIRECT_ACTN, REDIRECT_CNTR);
     }
     #endregion
 
@@ -393,24 +392,23 @@ public class AccountController : Controller
     #endregion
 
     #region Authentication helper
-    private static bool AuthenticateUser(string uid, string pw, out ClaimsPrincipal principal)
+    private async Task<(bool Success, ClaimsPrincipal? Principal)> AuthenticateUserAsync(string uid, string pw)
     {
-        principal = null!;
-        DataTable ds = DBUtl.GetTable(LOGIN_SQL, uid, pw);
-        if (ds.Rows.Count == 1)
-        {
-            principal = new ClaimsPrincipal(
-               new ClaimsIdentity(
-                  new Claim[] {
-                      new Claim(ClaimTypes.NameIdentifier, uid),
-                      new Claim(ClaimTypes.Name, ds.Rows[0][NAME_COL].ToString()!),
-                      new Claim(ClaimTypes.Role, ds.Rows[0][ROLE_COL].ToString()!)
-                  }, "Basic"
-               )
-            );
-            return true;
-        }
-        return false;
+        var user = await _users.GetByUserIdAsync(uid);
+        if (user is null || !PasswordHasher.Verify(pw, user.UserPw))
+            return (false, null);
+
+        var principal = new ClaimsPrincipal(
+            new ClaimsIdentity(
+                new Claim[]
+                {
+                    new Claim(ClaimTypes.NameIdentifier, user.UserId),
+                    new Claim(ClaimTypes.Name, user.UserId),
+                    new Claim(ClaimTypes.Role, user.UserRole.ToString().ToLowerInvariant())
+                }, "Basic"
+            )
+        );
+        return (true, principal);
     }
     #endregion
 
