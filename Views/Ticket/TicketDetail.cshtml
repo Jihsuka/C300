@@ -269,6 +269,30 @@
                         Inbound mail can be simulated with <a asp-action="IngestEmail">Ingest email</a>.
                         Delivery uses the SMTP server configured in appsettings.
                     </p>
+
+                    @if (Model.CsatSurvey is not null)
+                    {
+                        <hr />
+                        <p class="mb-1"><strong>CSAT:</strong>
+                            @(Model.CsatSurvey.SubmittedAt is null
+                                ? (Model.CsatSurvey.SentAt is null ? "not sent" : "sent, awaiting response")
+                                : $"submitted — rating {Model.CsatSurvey.Score}")
+                        </p>
+                        @if (Model.CsatSurvey.SubmittedAt is null && Model.CanManage)
+                        {
+                            <form asp-action="SendCsat" asp-route-id="@Model.Ticket.Pid" method="post">
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">Send survey email</button>
+                            </form>
+                        }
+                        else if (Model.CsatSurvey.SubmittedAt is not null)
+                        {
+                            <p class="small text-muted mb-0">@Model.CsatSurvey.Comment</p>
+                        }
+                    }
+                    else if (Model.CanManage)
+                    {
+                        <p class="small text-muted mb-0">No CSAT survey yet. Resolving the ticket creates one.</p>
+                    }
                 </div>
             </div>
         }

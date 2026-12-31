@@ -29,6 +29,7 @@ public class TicketController : Controller
     private readonly CsatSurveyRepository _surveys;
     private readonly AuditLogRepository _audit;
     private readonly OperationsReportRepository _operations;
+    private readonly FileUploadGuard _uploads;
     private readonly IWebHostEnvironment _env;
 
     public TicketController(
@@ -46,6 +47,7 @@ public class TicketController : Controller
         CsatSurveyRepository surveys,
         AuditLogRepository audit,
         OperationsReportRepository operations,
+        FileUploadGuard uploads,
         IWebHostEnvironment env)
     {
         _tickets = tickets;
@@ -62,6 +64,7 @@ public class TicketController : Controller
         _surveys = surveys;
         _audit = audit;
         _operations = operations;
+        _uploads = uploads;
         _env = env;
     }
     #region About
@@ -1608,6 +1611,13 @@ public class TicketController : Controller
             if (file.Length > 10 * 1024 * 1024)
             {
                 TempData["Message"] = "Attachments must be 10 MB or smaller.";
+                TempData["MsgType"] = "warning";
+                return false;
+            }
+
+            if (!_uploads.IsAllowed(file, out var uploadReason))
+            {
+                TempData["Message"] = uploadReason;
                 TempData["MsgType"] = "warning";
                 return false;
             }

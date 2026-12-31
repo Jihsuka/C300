@@ -35,6 +35,7 @@ A full-stack IT support portal built with **ASP.NET Core MVC**, **Razor (CSHTML)
 - 📚 **Knowledge base** — article drafts/published states, search/category filtering, ticket linking, and relevance suggestions shown on ticket pages.
 - 📬 **Communication channels** — seeded outbound email templates with ticket-aware placeholders, an inbound mailbox simulation that creates tickets and appends threaded replies (Message-ID/In-Reply-To), and ticket attachments for inbound mail.
 - 🧾 **Audit & operations** — audit events for ticket/status/comment/email/CSAT actions, a staff audit log with CSV export, and an operations report (status/category/CSAT counts).
+- 🏢 **Enterprise / ITIL groundwork** — ticket types, service catalog, assets, problems, change requests, maintenance windows and automation rules, with seeded data, a staff portal page and a key-protected `/api/enterprise` JSON endpoint.
 - 📅 **Leave of Absence (LOA)** — helpdesk staff submit leave; admins approve/reject; on-leave staff are excluded from assignment.
 - 📢 **Notifications** — admin announcements, ticket updates, leave decisions, and assignment notices; users can mark notifications read.
 - 🔑 **Password reset tokens** — hashed, single-use, expiring tokens; the reset flow is wired end to end.
@@ -232,6 +233,13 @@ See [`SECURITY.md`](SECURITY.md) for the detailed security notes and residual ri
 
 ---
 
+## 🔒 Security / operations
+
+- HTTPS and HSTS are enabled outside Development; cookies are HttpOnly/SameSite=Lax (Secure in production) and security headers (CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy) are applied to every response.
+- Login is rate limited to 5 attempts/minute per IP; the global policy allows 240 requests/minute per IP. Uploads are capped at 10 MB and restricted to a document/image allow-list, with magic-byte checks for PDF/JPEG/PNG. `FileUploadGuard` is the integration point for an AV/scanning hook (no AV engine is bundled).
+- `GET /health` pings PostgreSQL and returns 503 if the database is unavailable.
+- Backup/restore: `pg_dump -Fc -d c300 -f c300.dump` then restore with `pg_restore -d c300 c300.dump`; run migrations in numeric order after restoring. CI: `dotnet build` and `dotnet test C300.Tests/C300.Tests.csproj`.
+
 ## ⚠️ Known Limitations
 
 | Area | Current State | Recommended Improvement |
@@ -245,6 +253,7 @@ See [`SECURITY.md`](SECURITY.md) for the detailed security notes and residual ri
 | Knowledge / email | Knowledge categories are free text (no rich-text/versioning); outbound email depends on SMTP configuration and inbound mail is ingested through the application endpoint/UI | Add rich text/versioning and a real mailbox connector if required |
 | Email delivery | SMTP credentials must be supplied in appsettings; the app can build and queue-template/send correctly but will fail with the default empty OutlookID | Add a real SMTP connector/queue if production delivery is required |
 | Audit / operations | Audit events cover create/status/comment/email/CSAT actions; retention is unbounded and the CSV has no filters or pagination. The operations report is a current snapshot, not a date-range report | Add retention/TTL, filtered exports, and date-range reporting if required |
+| Enterprise / ITIL | Schema, seed data, read-only staff page and API are in place; ticket types are not yet used on tickets, and problem/change/maintenance/automation workflows are not enforced. The API requires `ApiSettings:ApiKey` and returns 401 without it | Add ticket-type validation, workflow transitions, and a full ITIL process layer if required |
 | Attachments | Stored locally under `TicketAttachments/`; no virus scanning/object storage | Add malware scanning, object storage, retention, and access controls |
 | Test credentials | Seeded demo accounts/passwords | Rotate/seed per environment; remove demo accounts |
 | Production hardening | This is a local/helpdesk prototype | Add rate limiting, audit logging, backups, monitoring, and a proper deployment pipeline |

@@ -3,6 +3,7 @@ using C300.Repos;
 using C300.Submissions;
 using C300.Utils;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -69,6 +70,7 @@ public class AccountController : Controller
     #region Login post
     [AllowAnonymous]
     [HttpPost]
+    [EnableRateLimiting("login")]
     public async Task<IActionResult> Login(LoginModel user)
     {
         var auth = await AuthenticateUserAsync(user.UserID, user.Password);

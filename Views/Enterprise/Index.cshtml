@@ -1,0 +1,88 @@
+@model EnterpriseViewModel
+@using C300.Models
+@{
+    ViewData["Title"] = "Enterprise";
+}
+
+<div class="row">
+    <div class="col-md-3">
+        <partial name="_SidebarNav" />
+    </div>
+    <div class="col-md-9">
+        <h1 class="h3 mb-3">Enterprise / ITIL groundwork</h1>
+
+        <div class="row mb-3">
+            <div class="col-md-4"><div class="card"><div class="card-body"><div class="text-muted">Ticket types</div><h3>@Model.TicketTypes.Count</h3></div></div></div>
+            <div class="col-md-4"><div class="card"><div class="card-body"><div class="text-muted">Service catalog</div><h3>@Model.Services.Count</h3></div></div></div>
+            <div class="col-md-4"><div class="card"><div class="card-body"><div class="text-muted">Assets</div><h3>@Model.Assets.Count</h3></div></div></div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">Ticket types / service catalog</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Ticket type</th><th>Service</th><th>Category</th><th>Status</th></tr></thead>
+                        <tbody>
+                        @for (var i = 0; i < Math.Max(Model.TicketTypes.Count, Model.Services.Count); i++)
+                        {
+                            <tr>
+                                <td>@(i < Model.TicketTypes.Count ? Model.TicketTypes[i].Name : "-")</td>
+                                <td>@(i < Model.Services.Count ? Model.Services[i].Name : "-")</td>
+                                <td>@(i < Model.Services.Count ? Model.Services[i].Category : "-")</td>
+                                <td>@(i < Model.Services.Count ? (Model.Services[i].IsActive ? "Active" : "Inactive") : "-")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">Assets / problems / changes</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Asset</th><th>Problem</th><th>Change</th></tr></thead>
+                        <tbody>
+                        @for (var i = 0; i < Math.Max(Model.Assets.Count, Math.Max(Model.Problems.Count, Model.Changes.Count)); i++)
+                        {
+                            <tr>
+                                <td>@(i < Model.Assets.Count ? $"{Model.Assets[i].AssetTag} — {Model.Assets[i].Name} ({Model.Assets[i].Status})" : "-")</td>
+                                <td>@(i < Model.Problems.Count ? $"{Model.Problems[i].Title} ({Model.Problems[i].Status}/{Model.Problems[i].Severity})" : "-")</td>
+                                <td>@(i < Model.Changes.Count ? $"{Model.Changes[i].Title} ({Model.Changes[i].Status}/{Model.Changes[i].Risk})" : "-")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">Maintenance / automation</h2>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Maintenance</th><th>Automation</th></tr></thead>
+                        <tbody>
+                        @for (var i = 0; i < Math.Max(Model.Maintenance.Count, Model.Automation.Count); i++)
+                        {
+                            <tr>
+                                <td>@(i < Model.Maintenance.Count ? $"{Model.Maintenance[i].Title} — {Model.Maintenance[i].Start:yyyy-MM-dd} to {Model.Maintenance[i].End:yyyy-MM-dd} ({(Model.Maintenance[i].IsActive ? "active" : "inactive")})" : "-")</td>
+                                <td>@(i < Model.Automation.Count ? $"{Model.Automation[i].Name}: {Model.Automation[i].Trigger} → {Model.Automation[i].Action}" : "-")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <p class="small text-muted">
+            API: <code>GET /api/enterprise</code> with an <code>X-Api-Key</code> header configured via <code>ApiSettings:ApiKey</code>.
+            The schema is seeded; change/problem/maintenance workflows and ticket-type usage on tickets are the next implementation layer.
+        </p>
+    </div>
+</div>

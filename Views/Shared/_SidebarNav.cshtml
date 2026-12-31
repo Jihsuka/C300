@@ -35,6 +35,9 @@
         <a asp-controller="Ticket" asp-action="OperationsReport" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "OperationsReport" ? "active" : "")">
             <i class="bi bi-graph-up"></i> Operations
         </a>
+        <a asp-controller="Enterprise" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Enterprise" ? "active" : "")">
+            <i class="bi bi-diagram-3"></i> Enterprise
+        </a>
     }
 
     <a asp-controller="Account" asp-action="Notifications" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "Notifications" ? "active" : "")">
