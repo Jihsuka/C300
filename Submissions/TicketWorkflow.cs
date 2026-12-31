@@ -3,7 +3,9 @@ using C300.Models;
 namespace C300.Submissions;
 
 /// <summary>
-/// Ticket lifecycle rules shared by controllers and tests.
+/// Ticket lifecycle rules shared by controllers and tests. The standard matrix is
+/// used by Other categories; ServiceRequest and AccountAccess have explicit intake
+/// and closure rules.
 /// </summary>
 public static class TicketWorkflow
 {
@@ -24,6 +26,43 @@ public static class TicketWorkflow
             _ => false
         };
     }
+
+    public static bool IsAllowed(CategoryType category, TicketStatus from, TicketStatus to)
+    {
+        if (category == CategoryType.ServiceRequest)
+        {
+            return (from, to) switch
+            {
+                (TicketStatus.Submitted, TicketStatus.Open) => true,
+                (TicketStatus.Submitted, TicketStatus.Pending) => true,
+                (TicketStatus.Open, TicketStatus.Resolved) => true,
+                (TicketStatus.Pending, TicketStatus.Resolved) => true,
+                (TicketStatus.Resolved, TicketStatus.Closed) => true,
+                (TicketStatus.Resolved, TicketStatus.Open) => true,
+                _ => false
+            };
+        }
+
+        if (category == CategoryType.AccountAccess)
+        {
+            return (from, to) switch
+            {
+                (TicketStatus.Submitted, TicketStatus.Open) => true,
+                (TicketStatus.Open, TicketStatus.Pending) => true,
+                (TicketStatus.Open, TicketStatus.Resolved) => true,
+                (TicketStatus.Pending, TicketStatus.Open) => true,
+                (TicketStatus.Pending, TicketStatus.Resolved) => true,
+                (TicketStatus.Resolved, TicketStatus.Open) => true,
+                (TicketStatus.Resolved, TicketStatus.Closed) => true,
+                _ => false
+            };
+        }
+
+        return IsAllowed(from, to);
+    }
+
+    public static IEnumerable<TicketStatus> GetAllowedStatuses(CategoryType category, TicketStatus from)
+        => Enum.GetValues<TicketStatus>().Where(status => IsAllowed(category, from, status));
 
     public static (DateTime? ResolvedAt, DateTime? ClosedAt) ApplyTimestamps(
         TicketStatus from,

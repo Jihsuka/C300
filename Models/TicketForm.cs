@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Mvc;
 using C300.Submissions;
 
@@ -24,6 +24,28 @@ public class TicketForm
     [Required(ErrorMessage = "Please select a priority.")]
     [Display(Name = "Priority")]
     public ThreatLevel Priority { get; set; }
+
+    [Display(Name = "Impact")]
+    public ImpactLevel Impact { get; set; } = ImpactLevel.Medium;
+
+    [Display(Name = "Urgency")]
+    public UrgencyLevel Urgency { get; set; } = UrgencyLevel.Medium;
+
+    [Display(Name = "Location")]
+    [StringLength(200)]
+    public string? Location { get; set; }
+
+    [Display(Name = "Asset tag")]
+    [StringLength(80)]
+    public string? AssetTag { get; set; }
+
+    [Display(Name = "CI ID")]
+    [StringLength(80)]
+    public string? CiId { get; set; }
+
+    [Display(Name = "Custom fields (Key: Value per line)")]
+    [StringLength(4000)]
+    public string? CustomFieldsText { get; set; }
 
     [Display(Name = "Attachment (optional)")]
     [DataType(DataType.Upload)]

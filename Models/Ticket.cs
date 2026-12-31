@@ -14,6 +14,13 @@ public class Ticket
     [Required] public string Description { get; set; } = string.Empty;
     [Required] public CategoryType Category { get; set; }
     [Required] public ThreatLevel Priority { get; set; }
+    public ImpactLevel Impact { get; set; } = ImpactLevel.Medium;
+    public UrgencyLevel Urgency { get; set; } = UrgencyLevel.Medium;
+    public string Location { get; set; } = string.Empty;
+    public string? AssetTag { get; set; }
+    public string? CiId { get; set; }
+    public int? DuplicateOfId { get; set; }
+    public List<CustomFieldValue> CustomFields { get; set; } = new();
     [Required] public TicketStatus Status { get; set; } = TicketStatus.Submitted;
 
     [Required] public string SubmittedById { get; set; } = string.Empty;

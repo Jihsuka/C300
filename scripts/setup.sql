@@ -1,10 +1,11 @@
--- C300 PostgreSQL schema + seed (local/test use; drops existing C300 tables)
+﻿-- C300 PostgreSQL schema + seed (local/test use; drops existing C300 tables)
 DROP TABLE IF EXISTS UserNotification CASCADE;
 DROP TABLE IF EXISTS PasswordResetToken CASCADE;
 DROP TABLE IF EXISTS Notification CASCADE;
 DROP TABLE IF EXISTS TicketHistory CASCADE;
 DROP TABLE IF EXISTS TicketAttachment CASCADE;
 DROP TABLE IF EXISTS TicketComment CASCADE;
+DROP TABLE IF EXISTS TicketLink CASCADE;
 DROP TABLE IF EXISTS Ticket CASCADE;
 DROP TABLE IF EXISTS Leave CASCADE;
 DROP TABLE IF EXISTS FAQ CASCADE;
@@ -39,6 +40,13 @@ CREATE TABLE Ticket (
     SOLUTION              TEXT          NULL,
     RESOLVEDAT            TIMESTAMPTZ   NULL,
     CLOSEDAT              TIMESTAMPTZ   NULL,
+    IMPACT                VARCHAR(10)   NOT NULL DEFAULT 'Medium',
+    URGENCY               VARCHAR(10)   NOT NULL DEFAULT 'Medium',
+    LOCATION              VARCHAR(200)  NULL,
+    ASSETTAG              VARCHAR(80)   NULL,
+    CIID                  VARCHAR(80)   NULL,
+    DUPLICATEOF           INT           NULL REFERENCES Ticket(Pid),
+    CUSTOMFIELDS          TEXT          NULL,
     LASTUPDATEDAT         TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
 
@@ -85,6 +93,19 @@ CREATE TABLE TicketHistory (
 );
 
 CREATE INDEX IX_TicketHistory_Ticket ON TicketHistory (TicketId, ChangedAt DESC);
+
+CREATE TABLE TicketLink (
+    Pid                INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    TicketId           INT NOT NULL REFERENCES Ticket(Pid) ON DELETE CASCADE,
+    RelatedTicketId    INT NOT NULL REFERENCES Ticket(Pid) ON DELETE CASCADE,
+    LinkType           VARCHAR(20) NOT NULL,
+    CreatedById        VARCHAR(8) NOT NULL REFERENCES ITuser(UserId),
+    CreatedAt          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT UQ_TicketLink UNIQUE (TicketId, RelatedTicketId, LinkType),
+    CONSTRAINT CK_TicketLink_Self CHECK (TicketId <> RelatedTicketId)
+);
+CREATE INDEX IX_TicketLink_Ticket ON TicketLink (TicketId, CreatedAt DESC);
+CREATE INDEX IX_Ticket_DuplicateOf ON Ticket (DUPLICATEOF);
 
 CREATE TABLE Leave (
     LeaveID               INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

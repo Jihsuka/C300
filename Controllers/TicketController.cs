@@ -528,6 +528,12 @@ public class TicketController : Controller
                 Description = description,
                 Category = form.Category,
                 Priority = form.Priority,
+                Impact = form.Impact,
+                Urgency = form.Urgency,
+                Location = form.Location ?? string.Empty,
+                AssetTag = form.AssetTag,
+                CiId = form.CiId,
+                CustomFields = CustomFields.Parse(form.CustomFieldsText),
                 SubmittedById = user.UserId,
                 SubmittedAt = DateTime.UtcNow,
                 LastUpdatedAt = DateTime.UtcNow
@@ -590,6 +596,7 @@ public class TicketController : Controller
                 })
                 .ToList();
 
+            var links = await _tickets.GetLinksAsync(id, ct);
             var model = new TicketDetailViewModel
             {
                 Ticket = ticket,
@@ -597,9 +604,19 @@ public class TicketController : Controller
                 Attachments = attachments,
                 History = history,
                 AvailableHelpdesks = candidates,
-                AllowedStatuses = Enum.GetValues<TicketStatus>()
-                    .Where(status => TicketWorkflow.IsAllowed(ticket.Status, status)),
+                AllowedStatuses = TicketWorkflow.GetAllowedStatuses(ticket.Category, ticket.Status),
                 CanManage = isStaff,
+                Links = links,
+                TriageForm = new TriageForm
+                {
+                    TicketId = id,
+                    Impact = ticket.Impact,
+                    Urgency = ticket.Urgency,
+                    Location = ticket.Location,
+                    AssetTag = ticket.AssetTag,
+                    CiId = ticket.CiId,
+                    CustomFieldsText = string.Join("\n", ticket.CustomFields.Select(field => $"{field.Key}: {field.Value}"))
+                },
                 AssignHelpdeskId_Open = new AssignHelpdeskForm { TicketId = id },
                 AssignHelpdeskId_Close = new AssignHelpdeskForm { TicketId = id },
                 NewComment = new TicketCommentForm { TicketId = id },
@@ -627,7 +644,8 @@ public class TicketController : Controller
                 form.ProposedSolution,
                 form.Comment,
                 user.UserId,
-                ct);
+                ct,
+                ticket.Category);
 
             if (!ok)
             {
@@ -643,6 +661,97 @@ public class TicketController : Controller
             TempData["Message"] = "Ticket status updated.";
             TempData["MsgType"] = "success";
             return RedirectToAction("TicketDetail", "Ticket", new { id = form.TicketId }, "#history");
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateTriage(TriageForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket) || !CanManage(user)) return Forbid();
+
+            var updated = new Ticket
+            {
+                Pid = ticket.Pid,
+                Category = ticket.Category,
+                Impact = form.Impact,
+                Urgency = form.Urgency,
+                Location = form.Location ?? string.Empty,
+                AssetTag = form.AssetTag,
+                CiId = form.CiId,
+                CustomFields = CustomFields.Parse(form.CustomFieldsText)
+            };
+
+            if (!await _tickets.UpdateTriageAsync(updated, user.UserId, ct))
+            {
+                TempData["Message"] = "Triage could not be updated.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            TempData["Message"] = "Triage updated.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = form.TicketId });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> LinkTicket(LinkTicketForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket) || !CanManage(user)) return Forbid();
+
+            var target = await _tickets.GetByIdAsync(form.RelatedTicketId, ct);
+            if (target is null) return NotFound();
+
+            if (!await _tickets.LinkTicketsAsync(form.TicketId, form.RelatedTicketId, form.LinkType, user.UserId, ct))
+            {
+                TempData["Message"] = "That link could not be created (check the ticket IDs and link type).";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            TempData["Message"] = "Ticket linked.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = form.TicketId });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> MergeDuplicate(MergeTicketForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var source = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (source is null) return NotFound();
+            if (!CanAccess(user, source) || !CanManage(user)) return Forbid();
+
+            var target = await _tickets.GetByIdAsync(form.TargetTicketId, ct);
+            if (target is null) return NotFound();
+            if (!CanAccess(user, target)) return Forbid();
+
+            if (!await _tickets.MergeDuplicateAsync(form.TicketId, form.TargetTicketId, user.UserId, form.Comment, ct))
+            {
+                TempData["Message"] = "That ticket cannot be merged into the target (check IDs or whether it is already merged).";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            TempData["Message"] = $"Ticket #{form.TicketId} merged into #{form.TargetTicketId}.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = form.TargetTicketId });
         }
 
         [HttpPost]
@@ -789,7 +898,7 @@ public class TicketController : Controller
                         continue;
                     }
 
-                    if (await _tickets.TransitionAsync(id, newStatus, null, $"Bulk status update to {newStatus}.", user.UserId, ct))
+                    if (await _tickets.TransitionAsync(id, newStatus, null, $"Bulk status update to {newStatus}.", user.UserId, ct, ticket.Category))
                     {
                         var updated = await _tickets.GetByIdAsync(id, ct);
                         if (updated is not null)

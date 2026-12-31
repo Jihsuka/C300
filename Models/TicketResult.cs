@@ -1,4 +1,6 @@
-﻿namespace C300.Models;
+﻿using C300.Submissions;
+
+namespace C300.Models;
 
 /// <summary>
 /// Lightweight ticket DTO used primarily by views that list tickets.
@@ -10,6 +12,12 @@ public class TicketResult
     public string Description { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
     public string Priority { get; set; } = string.Empty;
+    public string Impact { get; set; } = string.Empty;
+    public string Urgency { get; set; } = string.Empty;
+    public string Location { get; set; } = string.Empty;
+    public string? AssetTag { get; set; }
+    public string? CiId { get; set; }
+    public int? DuplicateOfId { get; set; }
     public string Status { get; set; } = string.Empty;
     public string SubmittedById { get; set; } = string.Empty;
     public string? SubmittedByName { get; set; }

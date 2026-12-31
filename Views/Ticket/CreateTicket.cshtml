@@ -1,4 +1,4 @@
-@model C300.Models.TicketForm
+﻿@model C300.Models.TicketForm
 @using C300.Submissions
 @{
     ViewData["Title"] = "New Ticket";
@@ -33,6 +33,40 @@
                     <select asp-for="Priority" asp-items="Html.GetEnumSelectList<ThreatLevel>()" class="form-select"></select>
                     <span asp-validation-for="Priority" class="text-danger"></span>
                 </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-3 mb-3">
+                    <label asp-for="Impact" class="form-label"></label>
+                    <select asp-for="Impact" asp-items="Html.GetEnumSelectList<ImpactLevel>()" class="form-select"></select>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label asp-for="Urgency" class="form-label"></label>
+                    <select asp-for="Urgency" asp-items="Html.GetEnumSelectList<UrgencyLevel>()" class="form-select"></select>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label class="form-label">Suggested priority</label>
+                    <div><span class="badge bg-info text-dark">@TriageHelper.SuggestedPriority(Model.Impact, Model.Urgency)</span></div>
+                </div>
+                <div class="col-md-3 mb-3">
+                    <label asp-for="Location" class="form-label"></label>
+                    <input asp-for="Location" class="form-control" />
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <label asp-for="AssetTag" class="form-label"></label>
+                    <input asp-for="AssetTag" class="form-control" />
+                </div>
+                <div class="col-md-4 mb-3">
+                    <label asp-for="CiId" class="form-label"></label>
+                    <input asp-for="CiId" class="form-control" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label asp-for="CustomFieldsText" class="form-label"></label>
+                <textarea asp-for="CustomFieldsText" class="form-control" rows="3" placeholder="Department: Library&#10;Cost centre: CC-100"></textarea>
+                <div class="form-text">One Key: Value pair per line.</div>
             </div>
 
             <div class="mb-3">

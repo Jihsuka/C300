@@ -17,7 +17,13 @@
                 <div class="mb-2">
                     <span class="badge bg-info text-dark">@ticket.Status</span>
                     <span class="badge bg-secondary">@ticket.Priority</span>
+                    <span class="badge bg-info text-dark">Impact: @ticket.Impact</span>
+                    <span class="badge bg-info text-dark">Urgency: @ticket.Urgency</span>
                     <span class="badge bg-light text-dark">@ticket.Category</span>
+                    @if (ticket.DuplicateOfId.HasValue)
+                    {
+                        <a asp-action="TicketDetail" asp-route-id="@ticket.DuplicateOfId" class="badge bg-warning text-dark">Duplicate of #@ticket.DuplicateOfId</a>
+                    }
                 </div>
             </div>
             <a asp-action="TicketIndex" class="btn btn-outline-secondary btn-sm">Back to tickets</a>
@@ -67,6 +73,124 @@
                 {
                     <h2 class="h5 mt-3">Resolution</h2>
                     <div>@ticket.Solution</div>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
+                <h2 class="h5">Triage / links</h2>
+                <dl class="row mb-2">
+                    <dt class="col-sm-3">Location</dt>
+                    <dd class="col-sm-9">@(string.IsNullOrWhiteSpace(ticket.Location) ? "-" : ticket.Location)</dd>
+                    <dt class="col-sm-3">Asset tag</dt>
+                    <dd class="col-sm-9">@(string.IsNullOrWhiteSpace(ticket.AssetTag) ? "-" : ticket.AssetTag)</dd>
+                    <dt class="col-sm-3">CI ID</dt>
+                    <dd class="col-sm-9">@(string.IsNullOrWhiteSpace(ticket.CiId) ? "-" : ticket.CiId)</dd>
+                    <dt class="col-sm-3">Custom fields</dt>
+                    <dd class="col-sm-9">
+                        @if (ticket.CustomFields.Count == 0)
+                        {
+                            <span>-</span>
+                        }
+                        else
+                        {
+                            <ul class="mb-0">
+                            @foreach (var field in ticket.CustomFields)
+                            {
+                                <li><strong>@field.Key:</strong> @field.Value</li>
+                            }
+                            </ul>
+                        }
+                    </dd>
+                </dl>
+
+                @if (ticket.DuplicateOfId.HasValue)
+                {
+                    <p class="text-muted">This ticket is a duplicate of <a asp-action="TicketDetail" asp-route-id="@ticket.DuplicateOfId">#@ticket.DuplicateOfId</a>.</p>
+                }
+
+                @if (Model.Links.Count == 0)
+                {
+                    <p class="text-muted mb-3">No related links.</p>
+                }
+                else
+                {
+                    <table class="table table-sm mb-3">
+                        <thead><tr><th>Related ticket</th><th>Type</th><th>Title</th><th>Status</th></tr></thead>
+                        <tbody>
+                        @foreach (var link in Model.Links)
+                        {
+                            <tr>
+                                <td><a asp-action="TicketDetail" asp-route-id="@link.RelatedTicketId">#@link.RelatedTicketId</a></td>
+                                <td>@link.LinkType</td>
+                                <td>@link.RelatedTitle</td>
+                                <td>@link.RelatedStatus</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+
+                @if (Model.CanManage)
+                {
+                    <form asp-action="UpdateTriage" method="post" class="mb-3">
+                        <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
+                        <div class="row">
+                            <div class="col-md-3 mb-2">
+                                <label class="form-label">Impact</label>
+                                <select name="Impact" class="form-select">
+                                    @foreach (var impact in Enum.GetValues<ImpactLevel>())
+                                    {
+                                        <option value="@impact" selected="@(impact == Model.TriageForm.Impact)">@impact</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3 mb-2">
+                                <label class="form-label">Urgency</label>
+                                <select name="Urgency" class="form-select">
+                                    @foreach (var urgency in Enum.GetValues<UrgencyLevel>())
+                                    {
+                                        <option value="@urgency" selected="@(urgency == Model.TriageForm.Urgency)">@urgency</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-2">
+                                <label class="form-label">Location</label>
+                                <input name="Location" class="form-control" value="@Model.TriageForm.Location" />
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label">Asset tag</label>
+                                <input name="AssetTag" class="form-control" value="@Model.TriageForm.AssetTag" />
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label class="form-label">CI ID</label>
+                                <input name="CiId" class="form-control" value="@Model.TriageForm.CiId" />
+                            </div>
+                        </div>
+                        <label class="form-label">Custom fields (Key: Value per line)</label>
+                        <textarea name="CustomFieldsText" class="form-control mb-2" rows="3">@Model.TriageForm.CustomFieldsText</textarea>
+                        <button type="submit" class="btn btn-primary">Update triage</button>
+                    </form>
+
+                    <div class="row">
+                        <form asp-action="LinkTicket" method="post" class="col-md-6 mb-2">
+                            <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
+                            <input name="RelatedTicketId" class="form-control mb-2" placeholder="Related ticket #" />
+                            <select name="LinkType" class="form-select mb-2">
+                                <option value="RelatesTo">Relates to</option>
+                                <option value="Duplicate">Duplicate</option>
+                                <option value="Cause">Cause</option>
+                            </select>
+                            <button type="submit" class="btn btn-outline-primary">Link ticket</button>
+                        </form>
+                        <form asp-action="MergeDuplicate" method="post" class="col-md-6 mb-2">
+                            <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
+                            <input name="TargetTicketId" class="form-control mb-2" placeholder="Merge into ticket #" />
+                            <textarea name="Comment" class="form-control mb-2" rows="2" placeholder="Merge note (optional)"></textarea>
+                            <button type="submit" class="btn btn-outline-danger">Merge into target</button>
+                        </form>
+                    </div>
                 }
             </div>
         </div>

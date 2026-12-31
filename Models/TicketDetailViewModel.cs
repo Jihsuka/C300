@@ -1,4 +1,4 @@
-using C300.Submissions;
+﻿using C300.Submissions;
 
 namespace C300.Models;
 
@@ -15,4 +15,6 @@ public class TicketDetailViewModel
     public AssignHelpdeskForm? AssignHelpdeskId_Close { get; set; }
     public TicketCommentForm NewComment { get; set; } = new();
     public StatusTransitionForm NewStatus { get; set; } = new();
+    public TriageForm TriageForm { get; set; } = new();
+    public List<TicketLink> Links { get; set; } = new();
 }

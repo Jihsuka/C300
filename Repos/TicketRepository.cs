@@ -110,6 +110,12 @@ public class TicketRepository
                      t.CLOSEDAT AS ClosedAt,
                      t.LASTUPDATEDAT AS LastUpdatedAt,
                      t.SOLUTION AS Solution,
+                     t.IMPACT AS Impact,
+                     t.URGENCY AS Urgency,
+                     t.LOCATION AS Location,
+                     t.ASSETTAG AS AssetTag,
+                     t.CIID AS CiId,
+                     t.DUPLICATEOF AS DuplicateOfId,
                      s.response_due_at AS sla_response_due_at,
                      s.resolution_due_at AS sla_resolution_due_at,
                      s.first_response_at AS sla_first_response_at,
@@ -225,9 +231,9 @@ public class TicketRepository
         {
             var inserted = await conn.QueryFirstOrDefaultAsync<dynamic>(
                 @"INSERT INTO Ticket
-                    (Title, Description, CATEGORY, PRIORITY, STATUS, SUBMITTEDBYID, SUBMITTEDAT, ASSIGNEDTO, SOLUTION, RESOLVEDAT, CLOSEDAT, LASTUPDATEDAT)
+                    (Title, Description, CATEGORY, PRIORITY, STATUS, IMPACT, URGENCY, LOCATION, ASSETTAG, CIID, DUPLICATEOF, CUSTOMFIELDS, SUBMITTEDBYID, SUBMITTEDAT, ASSIGNEDTO, SOLUTION, RESOLVEDAT, CLOSEDAT, LASTUPDATEDAT)
                   VALUES
-                    (@Title, @Description, @Category, @Priority, @Status, @SubmittedById, @SubmittedAt, @AssignedHelpdeskId, @Solution, NULL, NULL, @LastUpdatedAt)
+                    (@Title, @Description, @Category, @Priority, @Status, @Impact, @Urgency, @Location, @AssetTag, @CiId, @DuplicateOfId, @CustomFields, @SubmittedById, @SubmittedAt, @AssignedHelpdeskId, @Solution, NULL, NULL, @LastUpdatedAt)
                   RETURNING Pid, SUBMITTEDAT, LASTUPDATEDAT",
                 new
                 {
@@ -235,6 +241,13 @@ public class TicketRepository
                     Description = ticket.Description ?? string.Empty,
                     Category = ticket.Category.ToString(),
                     Priority = ticket.Priority.ToString(),
+                    Impact = ticket.Impact.ToString(),
+                    Urgency = ticket.Urgency.ToString(),
+                    Location = ticket.Location,
+                    AssetTag = ticket.AssetTag,
+                    CiId = ticket.CiId,
+                    DuplicateOfId = ticket.DuplicateOfId,
+                    CustomFields = CustomFields.ToJson(ticket.CustomFields),
                     Status = ticket.Status.ToString(),
                     SubmittedById = ticket.SubmittedById,
                     SubmittedAt = ticket.SubmittedAt,
@@ -280,6 +293,13 @@ public class TicketRepository
                   Description = @Description,
                   CATEGORY = @Category,
                   PRIORITY = @Priority,
+                  IMPACT = @Impact,
+                  URGENCY = @Urgency,
+                  LOCATION = @Location,
+                  ASSETTAG = @AssetTag,
+                  CIID = @CiId,
+                  DUPLICATEOF = @DuplicateOfId,
+                  CUSTOMFIELDS = @CustomFields,
                   STATUS = @Status,
                   SUBMITTEDBYID = @SubmittedById,
                   ASSIGNEDTO = @AssignedHelpdeskId,
@@ -294,6 +314,13 @@ public class TicketRepository
                 Description = ticket.Description ?? string.Empty,
                 Category = ticket.Category.ToString(),
                 Priority = ticket.Priority.ToString(),
+                Impact = ticket.Impact.ToString(),
+                Urgency = ticket.Urgency.ToString(),
+                Location = ticket.Location,
+                AssetTag = ticket.AssetTag,
+                CiId = ticket.CiId,
+                DuplicateOfId = ticket.DuplicateOfId,
+                CustomFields = CustomFields.ToJson(ticket.CustomFields),
                 Status = ticket.Status.ToString(),
                 SubmittedById = ticket.SubmittedById,
                 AssignedHelpdeskId = string.IsNullOrWhiteSpace(ticket.AssignedHelpdeskId) ? null : ticket.AssignedHelpdeskId,
@@ -340,6 +367,200 @@ public class TicketRepository
             "UPDATE Ticket SET LASTUPDATEDAT = NOW() WHERE Pid = @Id",
             new { Id = ticketId },
             ct) == 1;
+    }
+
+    public async Task<bool> UpdateTriageAsync(Ticket ticket, string changedById, CancellationToken cancellationToken = default)
+    {
+        if (ticket.Pid <= 0 || string.IsNullOrWhiteSpace(changedById)) return false;
+
+        return await Db.ExecuteInTransactionAsync(async (conn, tx, ct) =>
+        {
+            var updated = await conn.ExecuteAsync(
+                @"UPDATE Ticket
+                  SET IMPACT = @Impact,
+                      URGENCY = @Urgency,
+                      LOCATION = @Location,
+                      ASSETTAG = @AssetTag,
+                      CIID = @CiId,
+                      CUSTOMFIELDS = @CustomFields,
+                      LASTUPDATEDAT = @Now
+                  WHERE Pid = @Id",
+                new
+                {
+                    Impact = ticket.Impact.ToString(),
+                    Urgency = ticket.Urgency.ToString(),
+                    Location = ticket.Location,
+                    AssetTag = ticket.AssetTag,
+                    CiId = ticket.CiId,
+                    CustomFields = CustomFields.ToJson(ticket.CustomFields),
+                    Now = DateTime.UtcNow,
+                    Id = ticket.Pid
+                },
+                tx);
+            if (updated != 1) return false;
+
+            var current = await conn.QuerySingleOrDefaultAsync<dynamic>(
+                "SELECT STATUS FROM Ticket WHERE Pid = @Id",
+                new { Id = ticket.Pid },
+                tx);
+            if (current is null) return false;
+            var status = Convert.ToString(current.status) ?? "Submitted";
+
+            await conn.ExecuteAsync(
+                @"INSERT INTO TicketHistory
+                    (TicketId, ChangedById, FromStatus, ToStatus, Notes, Solution, ChangedAt)
+                  VALUES
+                    (@TicketId, @ChangedById, @FromStatus, @ToStatus, 'Triage updated.', NULL, @ChangedAt)",
+                new
+                {
+                    TicketId = ticket.Pid,
+                    ChangedById = changedById,
+                    FromStatus = status,
+                    ToStatus = status,
+                    ChangedAt = DateTime.UtcNow
+                },
+                tx);
+
+            return true;
+        }, cancellationToken);
+    }
+
+    public async Task<bool> LinkTicketsAsync(
+        int ticketId,
+        int relatedTicketId,
+        string linkType,
+        string changedById,
+        CancellationToken cancellationToken = default)
+    {
+        if (ticketId <= 0 || relatedTicketId <= 0 || ticketId == relatedTicketId) return false;
+        if (!new[] { "RelatesTo", "Duplicate", "Cause" }.Contains(linkType)) return false;
+
+        return await Db.ExecuteInTransactionAsync(async (conn, tx, ct) =>
+        {
+            var result = await conn.ExecuteAsync(
+                @"INSERT INTO TicketLink (TicketId, RelatedTicketId, LinkType, CreatedById, CreatedAt)
+                  VALUES (@TicketId, @RelatedTicketId, @LinkType, @ChangedById, @Now)
+                  ON CONFLICT (TicketId, RelatedTicketId, LinkType) DO NOTHING",
+                new
+                {
+                    TicketId = ticketId,
+                    RelatedTicketId = relatedTicketId,
+                    LinkType = linkType,
+                    ChangedById = changedById,
+                    Now = DateTime.UtcNow
+                },
+                tx);
+            return result == 1;
+        }, cancellationToken);
+    }
+
+    public async Task<List<TicketLink>> GetLinksAsync(int ticketId, CancellationToken cancellationToken = default)
+    {
+        var rows = await Db.QueryAsync<dynamic>(
+            @"SELECT l.Pid, l.TicketId, l.RelatedTicketId, l.LinkType, l.CreatedById, l.CreatedAt,
+                     t.Title AS RelatedTitle, t.Status AS RelatedStatus
+              FROM TicketLink l
+              JOIN Ticket t ON t.Pid = l.RelatedTicketId
+              WHERE l.TicketId = @Id
+              ORDER BY l.CreatedAt DESC",
+            new { Id = ticketId },
+            cancellationToken);
+
+        return rows.Select(row => new TicketLink
+        {
+            Pid = Convert.ToInt32(row.pid),
+            TicketId = Convert.ToInt32(row.ticketid),
+            RelatedTicketId = Convert.ToInt32(row.relatedticketid),
+            LinkType = Convert.ToString(row.linktype) ?? string.Empty,
+            CreatedById = Convert.ToString(row.createdbyid) ?? string.Empty,
+            CreatedAt = (DateTime)row.createdat,
+            RelatedTitle = Convert.ToString(row.relatedtitle),
+            RelatedStatus = Convert.ToString(row.relatedstatus)
+        }).ToList();
+    }
+
+    public async Task<bool> MergeDuplicateAsync(
+        int sourceId,
+        int targetId,
+        string changedById,
+        string? comment,
+        CancellationToken cancellationToken = default)
+    {
+        if (sourceId <= 0 || targetId <= 0 || sourceId == targetId || string.IsNullOrWhiteSpace(changedById)) return false;
+
+        return await Db.ExecuteInTransactionAsync(async (conn, tx, ct) =>
+        {
+            var source = await conn.QuerySingleOrDefaultAsync<dynamic>(
+                "SELECT STATUS, DUPLICATEOF FROM Ticket WHERE Pid = @Id FOR UPDATE",
+                new { Id = sourceId },
+                tx);
+            if (source is null) return false;
+
+            var existingDuplicateOf = Convert.ToString(source.duplicateof);
+            if (!string.IsNullOrWhiteSpace(existingDuplicateOf)) return false;
+
+            var target = await conn.QuerySingleOrDefaultAsync<dynamic>(
+                "SELECT PID FROM Ticket WHERE Pid = @Id",
+                new { Id = targetId },
+                tx);
+            if (target is null) return false;
+
+            var now = DateTime.UtcNow;
+
+            await conn.ExecuteAsync("UPDATE TicketAttachment SET TicketId = @Target WHERE TicketId = @Source",
+                new { Target = targetId, Source = sourceId }, tx);
+
+            await conn.ExecuteAsync(
+                @"INSERT INTO TicketComment (TicketId, AuthorId, AuthorName, AuthorRole, Body, PostedAt, IsInternal)
+                  SELECT @Target, AuthorId, AuthorName, AuthorRole, Body, PostedAt, IsInternal
+                  FROM TicketComment WHERE TicketId = @Source",
+                new { Target = targetId, Source = sourceId }, tx);
+
+            await conn.ExecuteAsync(
+                @"INSERT INTO TicketLink (TicketId, RelatedTicketId, LinkType, CreatedById, CreatedAt)
+                  SELECT @Target, RelatedTicketId, LinkType, @ChangedById, @Now
+                  FROM TicketLink WHERE TicketId = @Source
+                  ON CONFLICT (TicketId, RelatedTicketId, LinkType) DO NOTHING",
+                new { Target = targetId, Source = sourceId, ChangedById = changedById, Now = now }, tx);
+
+            await conn.ExecuteAsync(
+                @"INSERT INTO TicketLink (TicketId, RelatedTicketId, LinkType, CreatedById, CreatedAt)
+                  VALUES (@Source, @Target, 'Duplicate', @ChangedById, @Now)
+                  ON CONFLICT (TicketId, RelatedTicketId, LinkType) DO NOTHING",
+                new { Source = sourceId, Target = targetId, ChangedById = changedById, Now = now }, tx);
+
+            await conn.ExecuteAsync(
+                @"INSERT INTO TicketLink (TicketId, RelatedTicketId, LinkType, CreatedById, CreatedAt)
+                  VALUES (@Target, @Source, 'Duplicate', @ChangedById, @Now)
+                  ON CONFLICT (TicketId, RelatedTicketId, LinkType) DO NOTHING",
+                new { Source = sourceId, Target = targetId, ChangedById = changedById, Now = now }, tx);
+
+            await conn.ExecuteAsync(
+                @"UPDATE Ticket
+                  SET STATUS = 'Closed',
+                      SOLUTION = CONCAT('Duplicate of #', @Target),
+                      DUPLICATEOF = @Target,
+                      CLOSEDAT = @Now,
+                      LASTUPDATEDAT = @Now
+                  WHERE Pid = @Source",
+                new { Source = sourceId, Target = targetId, Now = now }, tx);
+
+            await conn.ExecuteAsync(
+                @"INSERT INTO TicketHistory
+                    (TicketId, ChangedById, FromStatus, ToStatus, Notes, Solution, ChangedAt)
+                  VALUES
+                    (@TicketId, @ChangedById, @FromStatus, 'Closed', @Notes, NULL, @ChangedAt)",
+                new
+                {
+                    TicketId = sourceId,
+                    ChangedById = changedById,
+                    FromStatus = Convert.ToString(source.status) ?? "Submitted",
+                    Notes = $"Merged duplicate into #{targetId}." + (string.IsNullOrWhiteSpace(comment) ? string.Empty : " " + comment),
+                    ChangedAt = now
+                }, tx);
+
+            return true;
+        }, cancellationToken);
     }
 
     public async Task<bool> AssignToHelpdeskAsync(int ticketId, string helpdeskId, CancellationToken cancellationToken = default)
@@ -532,7 +753,8 @@ public class TicketRepository
         string? solution,
         string? comment,
         string changedById,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        CategoryType category = CategoryType.Other)
     {
         if (string.IsNullOrWhiteSpace(changedById)) return false;
 
@@ -547,7 +769,7 @@ public class TicketRepository
 
             var statusText = Convert.ToString((object)current.status) ?? string.Empty;
             TicketStatus from;
-            if (!Enum.TryParse<TicketStatus>(statusText, ignoreCase: true, out from) || !TicketWorkflow.IsAllowed(from, newStatus)) return false;
+            if (!Enum.TryParse<TicketStatus>(statusText, ignoreCase: true, out from) || !TicketWorkflow.IsAllowed(category, from, newStatus)) return false;
 
             var now = DateTime.UtcNow;
             DateTime? currentResolvedAt = GetNullableDateTime(current.resolvedat);
@@ -1058,6 +1280,13 @@ public class TicketRepository
         Description = Convert.ToString(row.description) ?? string.Empty,
         Category = TryParseEnum<CategoryType>(row.category) ?? CategoryType.Other,
         Priority = priority,
+        Impact = TryParseEnum<ImpactLevel>(row.impact) ?? ImpactLevel.Medium,
+        Urgency = TryParseEnum<UrgencyLevel>(row.urgency) ?? UrgencyLevel.Medium,
+        Location = Convert.ToString(row.location) ?? string.Empty,
+        AssetTag = Convert.ToString(row.assettag),
+        CiId = Convert.ToString(row.ciid),
+        DuplicateOfId = GetNullableInt(row.duplicateof),
+        CustomFields = CustomFields.FromJson(Convert.ToString(row.customfields)),
         Status = TryParseEnum<TicketStatus>(row.status) ?? TicketStatus.Submitted,
         SubmittedById = Convert.ToString(row.submittedbyid) ?? string.Empty,
         SubmittedAt = submittedAt,
@@ -1097,6 +1326,12 @@ public class TicketRepository
         Description = Convert.ToString(row.description) ?? string.Empty,
         Category = Convert.ToString(row.category) ?? string.Empty,
         Priority = Convert.ToString(row.priority) ?? string.Empty,
+        Impact = Convert.ToString(row.impact) ?? string.Empty,
+        Urgency = Convert.ToString(row.urgency) ?? string.Empty,
+        Location = Convert.ToString(row.location) ?? string.Empty,
+        AssetTag = Convert.ToString(row.assettag),
+        CiId = Convert.ToString(row.ciid),
+        DuplicateOfId = GetNullableInt(row.duplicateof),
         Status = Convert.ToString(row.status) ?? string.Empty,
         SubmittedById = Convert.ToString(row.submittedbyid) ?? string.Empty,
         SubmittedByName = Convert.ToString(row.submittedbyname),

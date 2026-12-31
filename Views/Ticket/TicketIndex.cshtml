@@ -114,6 +114,8 @@
                                 <th>Ticket</th>
                                 <th>Status</th>
                                 <th>Priority</th>
+                                <th>Impact</th>
+                                <th>Urgency</th>
                                 <th>SLA</th>
                                 <th>Category</th>
                                 <th>Submitted</th>
@@ -131,6 +133,8 @@
                                 </td>
                                 <td><span class="badge bg-info text-dark">@ticket.Status</span></td>
                                 <td>@ticket.Priority</td>
+                                <td>@ticket.Impact</td>
+                                <td>@ticket.Urgency</td>
                                 <td>
                                     @if (ticket.SlaState == TicketSlaState.Completed)
                                     {
@@ -173,6 +177,8 @@
                             <th>Ticket</th>
                             <th>Status</th>
                             <th>Priority</th>
+                                <th>Impact</th>
+                                <th>Urgency</th>
                             <th>SLA</th>
                             <th>Category</th>
                             <th>Submitted</th>
@@ -189,6 +195,8 @@
                             </td>
                             <td><span class="badge bg-info text-dark">@ticket.Status</span></td>
                             <td>@ticket.Priority</td>
+                                <td>@ticket.Impact</td>
+                                <td>@ticket.Urgency</td>
                             <td>
                                 @if (ticket.SlaState == TicketSlaState.Completed)
                                 {
