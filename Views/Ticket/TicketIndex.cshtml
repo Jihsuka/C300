@@ -1,4 +1,4 @@
-﻿@model List<C300.Models.TicketResult>
+﻿@model TicketIndexViewModel
 @using C300.Models
 @using C300.Submissions
 @{
@@ -17,66 +17,204 @@
 
         <form asp-action="TicketIndex" method="get" class="row g-2 mb-3">
             <div class="col-auto">
-                <select name="status" asp-items="Html.GetEnumSelectList<TicketStatus>()" class="form-select">
-                    <option value="">All statuses</option>
+                <select name="savedViewId" class="form-select">
+                    <option value="">Saved views</option>
+                    @foreach (var view in Model.SavedViews)
+                    {
+                        <option value="@view.Pid" selected="@(view.Pid == Model.SavedViewId)">@view.Name</option>
+                    }
                 </select>
             </div>
             <div class="col-auto">
-                <input name="search" class="form-control" placeholder="Search title or ID" />
+                <input name="saveViewName" class="form-control" placeholder="Save current view as" />
+            </div>
+            <button type="submit" name="loadView" value="true" class="btn btn-outline-secondary">Load</button>
+            <button type="submit" name="saveView" value="true" class="btn btn-outline-primary">Save</button>
+            <div class="col-auto">
+                <select name="status" class="form-select">
+                    <option value="">All statuses</option>
+                    @foreach (var status in Enum.GetValues<TicketStatus>())
+                    {
+                        <option value="@status" selected="@(status.ToString() == Model.Status)">@status</option>
+                    }
+                </select>
             </div>
             <div class="col-auto">
-                <button type="submit" class="btn btn-outline-primary">Filter</button>
+                <select name="priority" class="form-select">
+                    <option value="">All priorities</option>
+                    @foreach (var priority in Enum.GetValues<ThreatLevel>())
+                    {
+                        <option value="@priority" selected="@(priority.ToString() == Model.Priority)">@priority</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <select name="category" class="form-select">
+                    <option value="">All categories</option>
+                    @foreach (var category in Enum.GetValues<CategoryType>())
+                    {
+                        <option value="@category" selected="@(category.ToString() == Model.Category)">@category</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <select name="assignedTo" class="form-select">
+                    <option value="">All assignees</option>
+                    <option value="__unassigned__" selected="@(Model.AssignedTo == "__unassigned__")">Unassigned</option>
+                    @foreach (var helpdesk in Model.AvailableHelpdesks)
+                    {
+                        <option value="@helpdesk.UserId" selected="@(helpdesk.UserId == Model.AssignedTo)">@helpdesk.UserId (@helpdesk.OpenTicketCount open)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-auto">
+                <input name="search" class="form-control" placeholder="Search title or ID" value="@Model.Search" />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-outline-primary">Apply</button>
             </div>
         </form>
 
-        <div class="table-responsive">
-            <table class="table table-sm align-middle">
-                <thead>
-                    <tr>
-                        <th>Ticket</th>
-                        <th>Status</th>
-                        <th>Priority</th>
-                        <th>SLA</th>
-                        <th>Category</th>
-                        <th>Submitted</th>
-                        <th>Assignee</th>
-                    </tr>
-                </thead>
-                <tbody>
-                @foreach (var ticket in Model)
-                {
-                    <tr>
-                        <td>
-                            <a asp-action="TicketDetail" asp-route-id="@ticket.Pid">#@ticket.Pid - @ticket.Title</a>
-                            <br /><small class="text-muted">@ticket.Description</small>
-                        </td>
-                        <td><span class="badge bg-info text-dark">@ticket.Status</span></td>
-                        <td>@ticket.Priority</td>
-                        <td>
-                            @if (ticket.SlaState == TicketSlaState.Completed)
-                            {
-                                <span class="badge bg-secondary">Closed</span>
-                            }
-                            else if (ticket.SlaState == TicketSlaState.Breached || ticket.SlaState == TicketSlaState.Escalated)
-                            {
-                                <span class="badge bg-danger">Overdue</span>
-                            }
-                            else if (ticket.SlaState == TicketSlaState.AtRisk)
-                            {
-                                <span class="badge bg-warning text-dark">At risk</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-success text-dark">Due @((ticket.ResponseDueAt ?? ticket.SlaDueAt).ToString("g"))</span>
-                            }
-                        </td>
-                        <td>@ticket.Category</td>
-                        <td>@ticket.SubmittedAt.ToLocalTime().ToString("g")</td>
-                        <td>@(string.IsNullOrEmpty(ticket.AssignedHelpdeskId) ? "Unassigned" : ticket.AssignedHelpdeskId)</td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        </div>
+        @if (Model.CanManage)
+        {
+            <form asp-action="BulkTickets" method="post" class="mb-2">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <select name="Action" class="form-select w-auto">
+                        <option value="reassign">Reassign</option>
+                        <option value="unassign">Unassign</option>
+                        <option value="status">Status</option>
+                    </select>
+                    <select name="SelectedHelpdeskId" class="form-select w-auto">
+                        <option value="">Assign to</option>
+                        @foreach (var helpdesk in Model.AvailableHelpdesks)
+                        {
+                            <option value="@helpdesk.UserId">@helpdesk.UserId (@helpdesk.OpenTicketCount open)</option>
+                        }
+                    </select>
+                    <select name="ProposedStatus" class="form-select w-auto">
+                        @foreach (var status in Enum.GetValues<TicketStatus>())
+                        {
+                            <option value="@status">@status</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-warning">Apply bulk action</button>
+                </div>
+                <input type="hidden" name="Status" value="@Model.Status" />
+                <input type="hidden" name="Search" value="@Model.Search" />
+                <input type="hidden" name="Priority" value="@Model.Priority" />
+                <input type="hidden" name="Category" value="@Model.Category" />
+                <input type="hidden" name="AssignedTo" value="@Model.AssignedTo" />
+                <input type="hidden" name="SavedViewId" value="@Model.SavedViewId" />
+
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th><input type="checkbox" id="selectAllTickets" /></th>
+                                <th>Ticket</th>
+                                <th>Status</th>
+                                <th>Priority</th>
+                                <th>SLA</th>
+                                <th>Category</th>
+                                <th>Submitted</th>
+                                <th>Assignee</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var ticket in Model.Tickets)
+                        {
+                            <tr>
+                                <td><input type="checkbox" name="Ids" value="@ticket.Pid" /></td>
+                                <td>
+                                    <a asp-action="TicketDetail" asp-route-id="@ticket.Pid">#@ticket.Pid - @ticket.Title</a>
+                                    <br /><small class="text-muted">@ticket.Description</small>
+                                </td>
+                                <td><span class="badge bg-info text-dark">@ticket.Status</span></td>
+                                <td>@ticket.Priority</td>
+                                <td>
+                                    @if (ticket.SlaState == TicketSlaState.Completed)
+                                    {
+                                        <span class="badge bg-secondary">Closed</span>
+                                    }
+                                    else if (ticket.SlaState == TicketSlaState.Breached || ticket.SlaState == TicketSlaState.Escalated)
+                                    {
+                                        <span class="badge bg-danger">Overdue</span>
+                                    }
+                                    else if (ticket.SlaState == TicketSlaState.AtRisk)
+                                    {
+                                        <span class="badge bg-warning text-dark">At risk</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success text-dark">Due @((ticket.ResponseDueAt ?? ticket.SlaDueAt).ToString("g"))</span>
+                                    }
+                                </td>
+                                <td>@ticket.Category</td>
+                                <td>@ticket.SubmittedAt.ToLocalTime().ToString("g")</td>
+                                <td>@(string.IsNullOrEmpty(ticket.AssignedHelpdeskId) ? "Unassigned" : ticket.AssignedHelpdeskId)</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <script>
+                    document.getElementById('selectAllTickets')?.addEventListener('change', function () {
+                        document.querySelectorAll('input[name="Ids"]').forEach(box => { box.checked = this.checked; });
+                    });
+                </script>
+            </form>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead>
+                        <tr>
+                            <th>Ticket</th>
+                            <th>Status</th>
+                            <th>Priority</th>
+                            <th>SLA</th>
+                            <th>Category</th>
+                            <th>Submitted</th>
+                            <th>Assignee</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var ticket in Model.Tickets)
+                    {
+                        <tr>
+                            <td>
+                                <a asp-action="TicketDetail" asp-route-id="@ticket.Pid">#@ticket.Pid - @ticket.Title</a>
+                                <br /><small class="text-muted">@ticket.Description</small>
+                            </td>
+                            <td><span class="badge bg-info text-dark">@ticket.Status</span></td>
+                            <td>@ticket.Priority</td>
+                            <td>
+                                @if (ticket.SlaState == TicketSlaState.Completed)
+                                {
+                                    <span class="badge bg-secondary">Closed</span>
+                                }
+                                else if (ticket.SlaState == TicketSlaState.Breached || ticket.SlaState == TicketSlaState.Escalated)
+                                {
+                                    <span class="badge bg-danger">Overdue</span>
+                                }
+                                else if (ticket.SlaState == TicketSlaState.AtRisk)
+                                {
+                                    <span class="badge bg-warning text-dark">At risk</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success text-dark">Due @((ticket.ResponseDueAt ?? ticket.SlaDueAt).ToString("g"))</span>
+                                }
+                            </td>
+                            <td>@ticket.Category</td>
+                            <td>@ticket.SubmittedAt.ToLocalTime().ToString("g")</td>
+                            <td>@(string.IsNullOrEmpty(ticket.AssignedHelpdeskId) ? "Unassigned" : ticket.AssignedHelpdeskId)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
 </div>

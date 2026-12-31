@@ -189,8 +189,16 @@
                                 <option value="@helpdesk.UserId">@helpdesk.DisplayName (@helpdesk.OpenTicketCount open)</option>
                             }
                         </select>
-                        <button type="submit" class="btn btn-primary">Assign ticket</button>
+                        <button type="submit" class="btn btn-primary">@(string.IsNullOrEmpty(ticket.AssignedHelpdeskId) ? "Assign ticket" : "Reassign")</button>
                     </form>
+
+                    @if (!string.IsNullOrEmpty(ticket.AssignedHelpdeskId))
+                    {
+                        <form asp-action="UnassignHelpdesk" method="post" class="mb-3">
+                            <input type="hidden" name="TicketId" value="@ticket.Pid" />
+                            <button type="submit" class="btn btn-outline-danger">Unassign</button>
+                        </form>
+                    }
 
                     @if (Model.AllowedStatuses.Any())
                     {

@@ -368,23 +368,136 @@ public class TicketController : Controller
 
         [HttpGet]
         [Authorize]
-        public async Task<IActionResult> TicketIndex(string? status, string? search, CancellationToken ct)
+        public async Task<IActionResult> TicketIndex(
+            string? status,
+            string? search,
+            string? priority,
+            string? category,
+            string? assignedTo,
+            int? savedViewId,
+            string? saveViewName,
+            string? loadView,
+            CancellationToken ct)
         {
             var user = await GetCurrentUserAsync(ct);
             if (user is null) return Challenge();
 
-            var statusEnum = ParseStatus(status);
+            var isHelpdesk = user.UserRole == AppRole.Helpdesk;
+            var isAdmin = user.UserRole == AppRole.Admin;
+            var isStaff = isHelpdesk || isAdmin;
+
+            var statusValue = status;
+            var priorityValue = priority;
+            var categoryValue = category;
+            var assignedValue = NormalizeAssignedTo(assignedTo);
+            int? savedId = savedViewId;
+
+            if (savedViewId.HasValue
+                && await _tickets.GetSavedViewAsync(user.UserId, savedViewId.Value, ct) is SavedView saved)
+            {
+                statusValue = saved.Status;
+                priorityValue = saved.Priority;
+                categoryValue = saved.Category;
+                assignedValue = NormalizeAssignedTo(saved.AssignedTo);
+                search = saved.Search;
+                savedId = saved.Pid;
+            }
+
+            if (!string.IsNullOrWhiteSpace(saveViewName))
+            {
+                if (string.IsNullOrWhiteSpace(statusValue)
+                    && string.IsNullOrWhiteSpace(priorityValue)
+                    && string.IsNullOrWhiteSpace(categoryValue)
+                    && string.IsNullOrWhiteSpace(assignedValue)
+                    && string.IsNullOrWhiteSpace(search))
+                {
+                    TempData["Message"] = "Add a filter before saving a view.";
+                    TempData["MsgType"] = "warning";
+                    return RedirectToAction("TicketIndex", new
+                    {
+                        status = statusValue,
+                        search = search,
+                        priority = priorityValue,
+                        category = categoryValue,
+                        assignedTo = assignedTo
+                    });
+                }
+
+                var newView = new SavedView
+                {
+                    Name = saveViewName.Trim(),
+                    Status = statusValue,
+                    Priority = priorityValue,
+                    Category = categoryValue,
+                    AssignedTo = assignedValue,
+                    Search = search
+                };
+
+                if (await _tickets.SaveSavedViewAsync(user.UserId, newView, ct))
+                {
+                    TempData["Message"] = "Saved view updated.";
+                    TempData["MsgType"] = "success";
+                }
+                else
+                {
+                    TempData["Message"] = "The saved view could not be saved.";
+                    TempData["MsgType"] = "warning";
+                }
+
+                return RedirectToAction("TicketIndex", new
+                {
+                    status = statusValue,
+                    search = search,
+                    priority = priorityValue,
+                    category = categoryValue,
+                    assignedTo = assignedTo
+                });
+            }
+
+
             var tickets = await _tickets.GetForUserAsync(
                 user.UserId,
-                user.UserRole == AppRole.Helpdesk,
-                user.UserRole == AppRole.Admin,
-                statusEnum,
+                isHelpdesk,
+                isAdmin,
+                ParseStatus(statusValue),
                 search,
                 1,
                 50,
+                priorityValue,
+                categoryValue,
+                assignedValue,
                 ct);
 
-            return View(tickets);
+            var available = await _users.GetAvailableHelpdeskAsync(Array.Empty<string>(), ct);
+            var onLeave = (await _leave.GetActiveLeaveIdsAsync(ct)).ToHashSet(StringComparer.Ordinal);
+            var loads = await _tickets.GetHelpdeskLoadAsync(ct);
+            var candidates = available
+                .Where(helpdesk => !onLeave.Contains(helpdesk.UserId))
+                .Select(helpdesk => new HelpdeskCandidate
+                {
+                    UserId = helpdesk.UserId,
+                    DisplayName = helpdesk.Email,
+                    OpenTicketCount = loads.GetValueOrDefault(helpdesk.UserId),
+                    IsAvailable = helpdesk.IsAvailable,
+                    IsOnLeave = false
+                })
+                .ToList();
+
+            var model = new TicketIndexViewModel
+            {
+                Tickets = tickets,
+                SavedViews = await _tickets.GetSavedViewsAsync(user.UserId, ct),
+                AvailableHelpdesks = candidates,
+                CanManage = isStaff,
+                Status = statusValue,
+                Search = search,
+                Priority = priorityValue,
+                Category = categoryValue,
+                AssignedTo = assignedValue,
+                SavedViewId = savedId
+            };
+
+            return View(model);
         }
 
         [HttpGet]
@@ -421,7 +534,7 @@ public class TicketController : Controller
             };
 
             var created = await _tickets.CreateAsync(ticket, ct);
-            var assignedHelpdesk = await AssignBestHelpdeskAsync(ct);
+            var assignedHelpdesk = await AssignBestHelpdeskAsync(ct, ticket.Category.ToString(), ticket.Priority.ToString());
             if (assignedHelpdesk is not null)
             {
                 if (await _tickets.AssignWithHistoryAsync(created.Pid, assignedHelpdesk, user.UserId, ct))
@@ -551,21 +664,154 @@ public class TicketController : Controller
                 return RedirectToAction("TicketDetail", new { id = form.TicketId });
             }
 
-            var ok = await _tickets.AssignWithHistoryAsync(form.TicketId, form.SelectedHelpdeskId, user.UserId, ct);
+            var ok = string.IsNullOrEmpty(ticket.AssignedHelpdeskId)
+                ? await _tickets.AssignWithHistoryAsync(form.TicketId, form.SelectedHelpdeskId, user.UserId, ct)
+                : await _tickets.ReassignWithHistoryAsync(form.TicketId, form.SelectedHelpdeskId, user.UserId, ct);
             if (!ok)
             {
-                TempData["Message"] = "The ticket is already assigned or cannot be assigned.";
+                TempData["Message"] = "The ticket cannot be assigned or reassigned in its current state.";
                 TempData["MsgType"] = "warning";
                 return RedirectToAction("TicketDetail", new { id = form.TicketId });
             }
 
             var updated = await _tickets.GetByIdAsync(form.TicketId, ct);
             if (updated is not null)
-                await NotifyTicketChangedAsync(updated, TicketStatus.Open, null, $"Assigned to {form.SelectedHelpdeskId}.", user.UserId, ct);
+                await NotifyTicketChangedAsync(updated, updated.Status, null, $"Assigned to {form.SelectedHelpdeskId}.", user.UserId, ct);
 
-            TempData["Message"] = "Ticket assigned.";
+            TempData["Message"] = string.IsNullOrEmpty(ticket.AssignedHelpdeskId) ? "Ticket assigned." : "Ticket reassigned.";
             TempData["MsgType"] = "success";
             return RedirectToAction("TicketDetail", new { id = form.TicketId });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UnassignHelpdesk(UnassignHelpdeskForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket) || !CanManage(user)) return Forbid();
+
+            if (!await _tickets.UnassignWithHistoryAsync(form.TicketId, user.UserId, ct))
+            {
+                TempData["Message"] = "The ticket cannot be unassigned in its current state.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            var updated = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (updated is not null)
+                await NotifyTicketChangedAsync(updated, updated.Status, null, "Ticket unassigned.", user.UserId, ct);
+
+            TempData["Message"] = "Ticket unassigned.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = form.TicketId });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> BulkTickets(BulkTicketForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            if (form.Ids is null || form.Ids.Length == 0)
+            {
+                TempData["Message"] = "Select at least one ticket.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketIndex", new
+                {
+                    status = form.Status,
+                    search = form.Search,
+                    priority = form.Priority,
+                    category = form.Category,
+                    assignedTo = form.AssignedTo,
+                    savedViewId = form.SavedViewId
+                });
+            }
+
+            var action = (form.Action ?? string.Empty).Trim().ToLowerInvariant();
+            var reassigned = 0;
+            var unassigned = 0;
+            var statusChanged = 0;
+            var skipped = 0;
+
+            foreach (var id in form.Ids.Distinct())
+            {
+                var ticket = await _tickets.GetByIdAsync(id, ct);
+                if (ticket is null || !CanAccess(user, ticket))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                if (action == "reassign")
+                {
+                    if (string.IsNullOrWhiteSpace(form.SelectedHelpdeskId))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    var ok = string.IsNullOrEmpty(ticket.AssignedHelpdeskId)
+                        ? await _tickets.AssignWithHistoryAsync(id, form.SelectedHelpdeskId, user.UserId, ct)
+                        : await _tickets.ReassignWithHistoryAsync(id, form.SelectedHelpdeskId, user.UserId, ct);
+                    if (ok)
+                    {
+                        var updated = await _tickets.GetByIdAsync(id, ct);
+                        if (updated is not null)
+                            await NotifyTicketChangedAsync(updated, updated.Status, null, $"Bulk reassigned to {form.SelectedHelpdeskId}.", user.UserId, ct);
+                        reassigned++;
+                    }
+                    else skipped++;
+                }
+                else if (action == "unassign")
+                {
+                    if (await _tickets.UnassignWithHistoryAsync(id, user.UserId, ct))
+                    {
+                        var updated = await _tickets.GetByIdAsync(id, ct);
+                        if (updated is not null)
+                            await NotifyTicketChangedAsync(updated, updated.Status, null, "Ticket unassigned in bulk.", user.UserId, ct);
+                        unassigned++;
+                    }
+                    else skipped++;
+                }
+                else if (action == "status")
+                {
+                    if (!Enum.TryParse<TicketStatus>(form.ProposedStatus, ignoreCase: true, out var newStatus))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    if (await _tickets.TransitionAsync(id, newStatus, null, $"Bulk status update to {newStatus}.", user.UserId, ct))
+                    {
+                        var updated = await _tickets.GetByIdAsync(id, ct);
+                        if (updated is not null)
+                            await NotifyTicketChangedAsync(updated, newStatus, null, "Bulk status update.", user.UserId, ct);
+                        statusChanged++;
+                    }
+                    else skipped++;
+                }
+                else skipped++;
+            }
+
+            TempData["Message"] = $"Bulk update: {reassigned} reassigned, {unassigned} unassigned, {statusChanged} status changed, {skipped} skipped.";
+            TempData["MsgType"] = skipped == 0 ? "success" : "warning";
+            return RedirectToAction("TicketIndex", new
+            {
+                status = form.Status,
+                search = form.Search,
+                priority = form.Priority,
+                category = form.Category,
+                assignedTo = form.AssignedTo,
+                savedViewId = form.SavedViewId
+            });
         }
 
         [HttpPost]
@@ -686,7 +932,22 @@ public class TicketController : Controller
             return Enum.TryParse<TicketStatus>(value, ignoreCase: true, out var status) ? status : null;
         }
 
-        private async Task<string?> AssignBestHelpdeskAsync(CancellationToken ct)
+        private static T? ParseEnum<T>(string? value) where T : struct, Enum
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            return Enum.TryParse<T>(value, ignoreCase: true, out var result) ? result : null;
+        }
+
+        private static string? NormalizeAssignedTo(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return null;
+            return value == "__unassigned__" ? "__unassigned__" : value;
+        }
+
+        private async Task<string?> AssignBestHelpdeskAsync(
+            CancellationToken ct,
+            string? category = null,
+            string? priority = null)
         {
             var available = await _users.GetAvailableHelpdeskAsync(Array.Empty<string>(), ct);
             var onLeave = (await _leave.GetActiveLeaveIdsAsync(ct)).ToHashSet(StringComparer.Ordinal);
@@ -704,7 +965,8 @@ public class TicketController : Controller
                 })
                 .ToList();
 
-            return _assignment.SelectHelpdesk(candidates);
+            var rules = await _tickets.GetRoutingRulesAsync(ct);
+            return _assignment.SelectHelpdesk(candidates, rules, category, priority);
         }
 
         private static readonly HashSet<string> AllowedAttachments = new(StringComparer.OrdinalIgnoreCase)

@@ -72,6 +72,9 @@ public class TicketRepository
         string? search = null,
         int page = 1,
         int pageSize = 50,
+        string? priorityFilter = null,
+        string? categoryFilter = null,
+        string? assignedToFilter = null,
         CancellationToken cancellationToken = default)
     {
         page = Math.Max(1, page);
@@ -81,6 +84,9 @@ public class TicketRepository
         {
             ["Status"] = statusFilter?.ToString(),
             ["Search"] = string.IsNullOrWhiteSpace(search) ? null : $"%{search.Trim()}%",
+            ["Priority"] = string.IsNullOrWhiteSpace(priorityFilter) ? null : priorityFilter,
+            ["Category"] = string.IsNullOrWhiteSpace(categoryFilter) ? null : categoryFilter,
+            ["AssignedTo"] = string.IsNullOrWhiteSpace(assignedToFilter) ? null : assignedToFilter,
             ["UserId"] = userId,
             ["IsHelpdesk"] = isHelpdesk,
             ["IsAdmin"] = isAdmin,
@@ -117,6 +123,14 @@ public class TicketRepository
               LEFT JOIN ITuser U2 ON t.ASSIGNEDTO = U2.UserId
               WHERE (@Status::text IS NULL OR t.STATUS = @Status::text)
                 AND (@Search::text IS NULL OR t.Title ILIKE @Search::text OR t.Description ILIKE @Search::text OR CAST(t.Pid AS TEXT) = @Search::text)
+                AND (@Priority::text IS NULL OR t.PRIORITY = @Priority::text)
+                AND (@Category::text IS NULL OR t.CATEGORY = @Category::text)
+                AND (
+                    @AssignedTo::text IS NULL
+                    OR @AssignedTo::text = ''
+                    OR (@AssignedTo::text = '__unassigned__' AND (t.ASSIGNEDTO IS NULL OR t.ASSIGNEDTO = ''))
+                    OR t.ASSIGNEDTO = @AssignedTo::text
+                )
                 AND (@IsAdmin::boolean = TRUE OR @IsHelpdesk::boolean = TRUE OR t.SUBMITTEDBYID = @UserId OR t.ASSIGNEDTO = @UserId)
               ORDER BY t.LASTUPDATEDAT DESC
               LIMIT @PageSize::int OFFSET @Offset::int",
@@ -125,6 +139,78 @@ public class TicketRepository
 
         return rows.Select(MapTicketResult).ToList();
     }
+
+    public async Task<List<SavedView>> GetSavedViewsAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var rows = await Db.QueryAsync<dynamic>(
+            @"SELECT pid, name, status, priority, category, assignedto, search
+              FROM saved_view
+              WHERE userid = @UserId
+              ORDER BY name",
+            new { UserId = userId },
+            cancellationToken);
+
+        return rows.Select(MapSavedView).ToList();
+    }
+
+    public async Task<SavedView?> GetSavedViewAsync(string userId, int savedViewId, CancellationToken cancellationToken = default)
+    {
+        var row = await Db.QueryFirstOrDefaultAsync<dynamic>(
+            @"SELECT pid, name, status, priority, category, assignedto, search
+              FROM saved_view
+              WHERE pid = @Pid AND userid = @UserId",
+            new { Pid = savedViewId, UserId = userId },
+            cancellationToken);
+
+        return row is null ? null : MapSavedView(row);
+    }
+
+    public async Task<bool> SaveSavedViewAsync(string userId, SavedView view, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(view.Name)) return false;
+
+        return await Db.ExecuteAsync(
+            @"INSERT INTO saved_view
+                (userid, name, status, priority, category, assignedto, search)
+              VALUES
+                (@UserId, @Name, @Status, @Priority, @Category, @AssignedTo, @Search)
+              ON CONFLICT (userid, name) DO UPDATE
+              SET status = EXCLUDED.status,
+                  priority = EXCLUDED.priority,
+                  category = EXCLUDED.category,
+                  assignedto = EXCLUDED.assignedto,
+                  search = EXCLUDED.search",
+            new
+            {
+                UserId = userId,
+                Name = view.Name.Trim(),
+                Status = view.Status,
+                Priority = view.Priority,
+                Category = view.Category,
+                AssignedTo = view.AssignedTo,
+                Search = view.Search
+            },
+            cancellationToken) == 1;
+    }
+
+    public async Task<bool> DeleteSavedViewAsync(string userId, int savedViewId, CancellationToken cancellationToken = default)
+    {
+        return await Db.ExecuteAsync(
+            "DELETE FROM saved_view WHERE pid = @Pid AND userid = @UserId",
+            new { Pid = savedViewId, UserId = userId },
+            cancellationToken) == 1;
+    }
+
+    private static SavedView MapSavedView(dynamic row) => new()
+    {
+        Pid = Convert.ToInt32(row.pid),
+        Name = Convert.ToString(row.name) ?? string.Empty,
+        Status = Convert.ToString(row.status),
+        Priority = Convert.ToString(row.priority),
+        Category = Convert.ToString(row.category),
+        AssignedTo = Convert.ToString(row.assignedto),
+        Search = Convert.ToString(row.search)
+    };
 
     public async Task<Ticket> CreateAsync(Ticket ticket, CancellationToken cancellationToken = default)
     {
@@ -318,6 +404,126 @@ public class TicketRepository
 
             return true;
         }, cancellationToken);
+    }
+
+    public async Task<bool> ReassignWithHistoryAsync(
+        int ticketId,
+        string helpdeskId,
+        string changedById,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(helpdeskId)) return false;
+
+        return await Db.ExecuteInTransactionAsync(async (conn, tx, ct) =>
+        {
+            var current = await conn.QuerySingleOrDefaultAsync<dynamic>(
+                "SELECT STATUS, ASSIGNEDTO FROM Ticket WHERE Pid = @Id FOR UPDATE",
+                new { Id = ticketId },
+                tx);
+            if (current is null) return false;
+
+            var assigned = Convert.ToString(current.assignedto);
+            if (string.IsNullOrEmpty(assigned)) return false;
+
+            var statusText = Convert.ToString(current.status) ?? string.Empty;
+            if (statusText.Equals("Closed", StringComparison.OrdinalIgnoreCase)
+                || statusText.Equals("Resolved", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var now = DateTime.UtcNow;
+            var updated = await conn.ExecuteAsync(
+                @"UPDATE Ticket
+                  SET ASSIGNEDTO = @HelpdeskId, LASTUPDATEDAT = @Now
+                  WHERE Pid = @Id",
+                new { Id = ticketId, HelpdeskId = helpdeskId, Now = now },
+                tx);
+            if (updated != 1) return false;
+
+            await conn.ExecuteAsync(
+                @"INSERT INTO TicketHistory
+                    (TicketId, ChangedById, FromStatus, ToStatus, Notes, Solution, ChangedAt)
+                  VALUES
+                    (@TicketId, @ChangedById, @FromStatus, @FromStatus, @Notes, NULL, @ChangedAt)",
+                new
+                {
+                    TicketId = ticketId,
+                    ChangedById = changedById,
+                    FromStatus = statusText,
+                    Notes = $"Reassigned from {assigned} to {helpdeskId}.",
+                    ChangedAt = now
+                },
+                tx);
+
+            return true;
+        }, cancellationToken);
+    }
+
+    public async Task<bool> UnassignWithHistoryAsync(
+        int ticketId,
+        string changedById,
+        CancellationToken cancellationToken = default)
+    {
+        return await Db.ExecuteInTransactionAsync(async (conn, tx, ct) =>
+        {
+            var current = await conn.QuerySingleOrDefaultAsync<dynamic>(
+                "SELECT STATUS, ASSIGNEDTO FROM Ticket WHERE Pid = @Id FOR UPDATE",
+                new { Id = ticketId },
+                tx);
+            if (current is null) return false;
+
+            var assigned = Convert.ToString(current.assignedto);
+            if (string.IsNullOrEmpty(assigned)) return false;
+
+            var statusText = Convert.ToString(current.status) ?? string.Empty;
+            if (statusText.Equals("Closed", StringComparison.OrdinalIgnoreCase)
+                || statusText.Equals("Resolved", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var now = DateTime.UtcNow;
+            var updated = await conn.ExecuteAsync(
+                @"UPDATE Ticket
+                  SET ASSIGNEDTO = NULL, LASTUPDATEDAT = @Now
+                  WHERE Pid = @Id",
+                new { Id = ticketId, Now = now },
+                tx);
+            if (updated != 1) return false;
+
+            await conn.ExecuteAsync(
+                @"INSERT INTO TicketHistory
+                    (TicketId, ChangedById, FromStatus, ToStatus, Notes, Solution, ChangedAt)
+                  VALUES
+                    (@TicketId, @ChangedById, @FromStatus, @FromStatus, @Notes, NULL, @ChangedAt)",
+                new
+                {
+                    TicketId = ticketId,
+                    ChangedById = changedById,
+                    FromStatus = statusText,
+                    Notes = $"Unassigned from {assigned}.",
+                    ChangedAt = now
+                },
+                tx);
+
+            return true;
+        }, cancellationToken);
+    }
+
+    public async Task<List<RoutingRule>> GetRoutingRulesAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = await Db.QueryAsync<dynamic>(
+            @"SELECT pid, category, priority, helpdeskid, is_active
+              FROM routing_rule
+              WHERE is_active
+              ORDER BY pid",
+            cancellationToken: cancellationToken);
+
+        return rows.Select(row => new RoutingRule
+        {
+            Pid = Convert.ToInt32(row.pid),
+            Category = Convert.ToString(row.category) ?? string.Empty,
+            Priority = Convert.ToString(row.priority),
+            HelpdeskId = Convert.ToString(row.helpdeskid) ?? string.Empty,
+            IsActive = Convert.ToBoolean(row.is_active)
+        }).ToList();
     }
 
     public async Task<bool> TransitionAsync(
