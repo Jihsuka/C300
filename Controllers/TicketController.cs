@@ -23,6 +23,7 @@ public class TicketController : Controller
     private readonly TicketAssignmentService _assignment;
     private readonly NotificationRepository _notifications;
     private readonly EmailService _email;
+    private readonly KnowledgeArticleRepository _knowledge;
     private readonly IWebHostEnvironment _env;
 
     public TicketController(
@@ -35,6 +36,7 @@ public class TicketController : Controller
         TicketAssignmentService assignment,
         NotificationRepository notifications,
         EmailService email,
+        KnowledgeArticleRepository knowledge,
         IWebHostEnvironment env)
     {
         _tickets = tickets;
@@ -46,6 +48,7 @@ public class TicketController : Controller
         _assignment = assignment;
         _notifications = notifications;
         _email = email;
+        _knowledge = knowledge;
         _env = env;
     }
     #region About
@@ -513,7 +516,7 @@ public class TicketController : Controller
         public async Task<IActionResult> CreateTicket(TicketForm form, CancellationToken ct)
         {
             if (!ModelState.IsValid)
-                return View(form);
+                return View("KnowledgeForm", form);
 
             var user = await GetCurrentUserAsync(ct);
             if (user is null) return Challenge();
@@ -607,6 +610,9 @@ public class TicketController : Controller
                 AllowedStatuses = TicketWorkflow.GetAllowedStatuses(ticket.Category, ticket.Status),
                 CanManage = isStaff,
                 Links = links,
+                Suggestions = await _knowledge.GetSuggestionsAsync(ticket, 5, ct),
+                LinkedArticles = await _knowledge.GetLinksForTicketAsync(id, ct),
+                KnowledgeLinkForm = new KnowledgeLinkForm { TicketId = id },
                 TriageForm = new TriageForm
                 {
                     TicketId = id,
@@ -624,6 +630,214 @@ public class TicketController : Controller
             };
 
             return View(model);
+        }
+
+        public async Task<IActionResult> KnowledgeIndex(string? search, string? category, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var articles = await _knowledge.GetPublishedAsync(search, category, ct);
+            return View(new KnowledgeIndexViewModel
+            {
+                Articles = articles,
+                Search = search,
+                Category = category,
+                CanManage = CanManage(user)
+            });
+        }
+
+        public async Task<IActionResult> KnowledgeDetail(int id, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var article = await _knowledge.GetAsync(id, CanManage(user), ct);
+            if (article is null) return NotFound();
+
+            return View(new KnowledgeDetailViewModel
+            {
+                Article = article,
+                LinkedTickets = await _knowledge.GetTicketsForArticleAsync(id, ct),
+                CanManage = CanManage(user)
+            });
+        }
+
+        public async Task<IActionResult> KnowledgeCreate(CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            return View("KnowledgeForm", new KnowledgeArticleForm());
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> KnowledgeCreate(KnowledgeArticleForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            if (string.IsNullOrWhiteSpace(form.Title) || string.IsNullOrWhiteSpace(form.Body))
+            {
+                TempData["Message"] = "Title and body are required.";
+                TempData["MsgType"] = "warning";
+                return View("KnowledgeForm", form);
+            }
+
+            var article = new KnowledgeArticle
+            {
+                Title = form.Title.Trim(),
+                Body = form.Body,
+                Category = string.IsNullOrWhiteSpace(form.Category) ? "General" : form.Category.Trim(),
+                IsPublished = form.IsPublished,
+                CreatedById = user.UserId,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var newPid = await _knowledge.CreateAsync(article, ct);
+            if (newPid is null)
+            {
+                TempData["Message"] = "The article could not be created.";
+                TempData["MsgType"] = "warning";
+                return View("KnowledgeForm", form);
+            }
+
+            TempData["Message"] = "Knowledge article created.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("KnowledgeDetail", new { id = newPid.Value });
+        }
+
+        public async Task<IActionResult> KnowledgeEdit(int id, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            var article = await _knowledge.GetAsync(id, true, ct);
+            if (article is null) return NotFound();
+
+            return View(new KnowledgeArticleForm
+            {
+                Pid = article.Pid,
+                Title = article.Title,
+                Body = article.Body,
+                Category = article.Category,
+                IsPublished = article.IsPublished
+            });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> KnowledgeEdit(KnowledgeArticleForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            var article = await _knowledge.GetAsync(form.Pid, true, ct);
+            if (article is null) return NotFound();
+
+            if (string.IsNullOrWhiteSpace(form.Title) || string.IsNullOrWhiteSpace(form.Body))
+            {
+                TempData["Message"] = "Title and body are required.";
+                TempData["MsgType"] = "warning";
+                return View("KnowledgeForm", form);
+            }
+
+            article.Title = form.Title.Trim();
+            article.Body = form.Body;
+            article.Category = string.IsNullOrWhiteSpace(form.Category) ? "General" : form.Category.Trim();
+            article.IsPublished = form.IsPublished;
+            article.UpdatedAt = DateTime.UtcNow;
+
+            if (!await _knowledge.UpdateAsync(article, ct))
+            {
+                TempData["Message"] = "The article could not be updated.";
+                TempData["MsgType"] = "warning";
+                return View("KnowledgeForm", form);
+            }
+
+            TempData["Message"] = "Knowledge article updated.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("KnowledgeDetail", new { id = article.Pid });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> KnowledgePublish(int id, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            var article = await _knowledge.GetAsync(id, true, ct);
+            if (article is null) return NotFound();
+
+            if (!await _knowledge.SetPublishedAsync(id, !article.IsPublished, ct))
+            {
+                TempData["Message"] = "The publication state could not be changed.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("KnowledgeDetail", new { id });
+            }
+
+            TempData["Message"] = article.IsPublished ? "Knowledge article unpublished." : "Knowledge article published.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("KnowledgeDetail", new { id });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> KnowledgeDelete(int id, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            if (!await _knowledge.DeleteAsync(id, ct))
+            {
+                TempData["Message"] = "The article could not be deleted.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("KnowledgeIndex");
+            }
+
+            TempData["Message"] = "Knowledge article deleted.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("KnowledgeIndex");
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> LinkKnowledgeArticle(KnowledgeLinkForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket) || !CanManage(user)) return Forbid();
+
+            var article = await _knowledge.GetAsync(form.ArticleId, true, ct);
+            if (article is null) return NotFound();
+
+            if (!await _knowledge.LinkTicketAsync(form.TicketId, form.ArticleId, user.UserId, ct))
+            {
+                TempData["Message"] = "That article could not be linked (check the IDs or whether it is already linked).";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            TempData["Message"] = $"Knowledge article #{form.ArticleId} linked.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = form.TicketId });
         }
 
         [HttpPost]

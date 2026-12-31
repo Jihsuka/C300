@@ -21,6 +21,7 @@ builder.Services.AddControllersWithViews();
 // New PostgreSQL-backed repositories/services (legacy SQL Server helpers remain for old views).
 builder.Services.AddScoped<C300.Repos.UserRepository>();
 builder.Services.AddScoped<C300.Repos.TicketRepository>();
+builder.Services.AddScoped<C300.Repos.KnowledgeArticleRepository>();
 builder.Services.AddScoped<C300.Repos.DashboardRepository>();
 builder.Services.AddScoped<C300.Repos.TicketCommentRepository>();
 builder.Services.AddScoped<C300.Repos.TicketAttachmentRepository>();

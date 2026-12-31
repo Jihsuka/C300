@@ -197,6 +197,51 @@
 
         <div class="card mb-3">
             <div class="card-body">
+                <h2 class="h5">Knowledge base</h2>
+                @if (Model.Suggestions.Count == 0)
+                {
+                    <p class="text-muted">No matching knowledge articles. You can create one from the Knowledge page.</p>
+                }
+                else
+                {
+                    <ul class="mb-2">
+                    @foreach (var article in Model.Suggestions)
+                    {
+                        <li>
+                            <a asp-action="KnowledgeDetail" asp-route-id="@article.Pid">@article.Title</a>
+                            <span class="badge bg-secondary">@article.Category</span>
+                            <small class="text-muted">(@article.LinkedTicketCount linked tickets)</small>
+                        </li>
+                    }
+                    </ul>
+                }
+
+                @if (Model.LinkedArticles.Count > 0)
+                {
+                    <p class="mb-1"><strong>Linked articles:</strong></p>
+                    <ul class="mb-2">
+                    @foreach (var link in Model.LinkedArticles)
+                    {
+                        <li><a asp-action="KnowledgeDetail" asp-route-id="@link.ArticleId">@link.ArticleTitle</a></li>
+                    }
+                    </ul>
+                }
+
+                @if (Model.CanManage)
+                {
+                    <form asp-action="LinkKnowledgeArticle" method="post" class="row g-2 align-items-center">
+                        <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
+                        <div class="col-auto">
+                            <input name="ArticleId" class="form-control" placeholder="Article #" style="width: 10rem;" />
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary btn-sm">Link article</button>
+                    </form>
+                }
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-body">
                 <h2 class="h5">Comments</h2>
                 @if (Model.Comments.Count == 0)
                 {

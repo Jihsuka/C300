@@ -1,0 +1,54 @@
+﻿@model KnowledgeIndexViewModel
+@using C300.Models
+@{
+    ViewData["Title"] = "Knowledge base";
+}
+
+<div class="row">
+    <div class="col-md-3">
+        <partial name="_SidebarNav" />
+    </div>
+    <div class="col-md-9">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h1 class="h3">Knowledge base</h1>
+            @if (Model.CanManage)
+            {
+                <a asp-action="KnowledgeCreate" class="btn btn-primary">New article</a>
+            }
+        </div>
+
+        <form asp-action="KnowledgeIndex" method="get" class="row g-2 mb-3">
+            <div class="col-auto">
+                <input name="search" class="form-control" placeholder="Search articles" value="@Model.Search" />
+            </div>
+            <div class="col-auto">
+                <input name="category" class="form-control" placeholder="Category" value="@Model.Category" style="width: 12rem;" />
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn btn-outline-primary">Search</button>
+            </div>
+        </form>
+
+        @if (Model.Articles.Count == 0)
+        {
+            <div class="alert alert-info">No published articles match that search.</div>
+        }
+        else
+        {
+            <div class="row">
+            @foreach (var article in Model.Articles)
+            {
+                <div class="col-md-6 mb-3">
+                    <div class="card h-100">
+                        <div class="card-body">
+                            <h2 class="h5"><a asp-action="KnowledgeDetail" asp-route-id="@article.Pid">@article.Title</a></h2>
+                            <p class="text-muted mb-2">@article.Category &middot; @article.CreatedAt.ToLocalTime().ToString("g") &middot; @article.LinkedTicketCount linked tickets</p>
+                            <p class="mb-0">@article.Body</p>
+                        </div>
+                    </div>
+                </div>
+            }
+            </div>
+        }
+    </div>
+</div>

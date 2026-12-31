@@ -17,4 +17,7 @@ public class TicketDetailViewModel
     public StatusTransitionForm NewStatus { get; set; } = new();
     public TriageForm TriageForm { get; set; } = new();
     public List<TicketLink> Links { get; set; } = new();
+    public List<KnowledgeArticle> Suggestions { get; set; } = new();
+    public List<TicketKnowledgeLink> LinkedArticles { get; set; } = new();
+    public KnowledgeLinkForm KnowledgeLinkForm { get; set; } = new();
 }

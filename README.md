@@ -32,6 +32,7 @@ A full-stack IT support portal built with **ASP.NET Core MVC**, **Razor (CSHTML)
 - ⏱️ **SLA engine** — priority/category policies, business hours/holidays, first-response tracking, breach/escalation, and background in-app notifications; due/overdue states are shown on ticket lists and detail pages.
 - 🗂️ **Queues, saved views and routing** — per-user saved ticket filters, bulk reassign/unassign/status with history, reassign/unassign from the ticket page, and category routing rules with least-loaded fallback.
 - 🧪 **Intake/triage** — impact/urgency triage with an advisory priority matrix, location/asset/CI fields, free-form custom Key: Value fields, duplicate merge (attachments move, comments/links copied), related links, and category-specific status workflows.
+- 📚 **Knowledge base** — article drafts/published states, search/category filtering, ticket linking, and relevance suggestions shown on ticket pages.
 - 📅 **Leave of Absence (LOA)** — helpdesk staff submit leave; admins approve/reject; on-leave staff are excluded from assignment.
 - 📢 **Notifications** — admin announcements, ticket updates, leave decisions, and assignment notices; users can mark notifications read.
 - 🔑 **Password reset tokens** — hashed, single-use, expiring tokens; the reset flow is wired end to end.
@@ -166,7 +167,7 @@ Open `http://localhost:5275`.
 dotnet test C300.Tests/C300.Tests.csproj
 ```
 
-The suite covers the ticket state machine, SLA business-hour math/policies/breach-escalation, least-loaded assignment, routing-rule precedence/fallback, triage matrix, category workflows, and custom-field parsing/round-tripping.
+The suite covers the ticket state machine, SLA business-hour math/policies/breach-escalation, least-loaded assignment, routing-rule precedence/fallback, triage matrix, category workflows, custom-field parsing/round-tripping, and knowledge relevance ranking.
 
 ---
 
@@ -239,6 +240,7 @@ See [`SECURITY.md`](SECURITY.md) for the detailed security notes and residual ri
 | SLA | Policies, business hours/holidays, first response, breach/escalation, and in-app notifications are implemented; email delivery and automatic closure remain manual | Add SMTP delivery and optional auto-closure if required |
 | Routing / saved views | Category routing rules and per-user saved views are seeded/available; there is no rule editor or cross-user saved-view sharing | Add a routing-rule editor and shared views if required |
 | Triage / duplicates | Custom fields are free-form Key: Value text; asset/CI are free text without a CMDB lookup; duplicate merge closes the source, moves attachments, and copies comments/links | Add CMDB/asset lookups and a merge preview if required |
+| Knowledge / email | Knowledge categories are free text (no rich-text/versioning); outbound email depends on SMTP configuration and inbound mail is ingested through the application endpoint/UI | Add rich text/versioning and a real mailbox connector if required |
 | Attachments | Stored locally under `TicketAttachments/`; no virus scanning/object storage | Add malware scanning, object storage, retention, and access controls |
 | Test credentials | Seeded demo accounts/passwords | Rotate/seed per environment; remove demo accounts |
 | Production hardening | This is a local/helpdesk prototype | Add rate limiting, audit logging, backups, monitoring, and a proper deployment pipeline |

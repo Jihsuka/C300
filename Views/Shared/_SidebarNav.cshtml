@@ -30,6 +30,9 @@
         </a>
 
     <h6>Support</h6>
+    <a asp-controller="Ticket" asp-action="KnowledgeIndex" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "KnowledgeIndex" ? "active" : "")">
+        <i class="bi bi-journal-text"></i> Knowledge
+    </a>
     <a asp-controller="Faq" asp-action="Index" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Faq" ? "active" : "")">
         <i class="bi bi-question-circle"></i> FAQ
     </a>
