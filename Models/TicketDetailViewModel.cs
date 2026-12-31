@@ -20,4 +20,5 @@ public class TicketDetailViewModel
     public List<KnowledgeArticle> Suggestions { get; set; } = new();
     public List<TicketKnowledgeLink> LinkedArticles { get; set; } = new();
     public KnowledgeLinkForm KnowledgeLinkForm { get; set; } = new();
+    public List<EmailTemplate> EmailTemplates { get; set; } = new();
 }

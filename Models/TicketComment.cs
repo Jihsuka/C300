@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using C300.Submissions;
 
 namespace C300.Models;
@@ -16,4 +16,6 @@ public class TicketComment
     public string Body { get; set; } = string.Empty;
     public DateTime PostedAt { get; set; } = DateTime.UtcNow;
     public bool IsInternal { get; set; }   // true = only visible to helpdesk/admin
+    public string? MessageId { get; set; }
+    public string? InReplyTo { get; set; }
 }

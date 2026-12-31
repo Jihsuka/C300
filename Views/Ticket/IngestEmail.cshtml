@@ -1,0 +1,52 @@
+﻿@model InboundEmailForm
+@using C300.Models
+@{
+    ViewData["Title"] = "Ingest inbound email";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-9">
+        <h1 class="h3 mb-3">Ingest inbound email</h1>
+        <div class="alert alert-info">
+            This simulates a mailbox connector. Use a registered sender email so the message can be tied to a user;
+            a reply subject like “Re: #10 ...” appends a threaded comment to ticket #10 instead of creating a new ticket.
+        </div>
+        <form asp-action="IngestEmail" method="post" enctype="multipart/form-data">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="From" class="form-label"></label>
+                    <input asp-for="From" class="form-control" type="email" required />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="To" class="form-label"></label>
+                    <input asp-for="To" class="form-control" type="email" placeholder="helpdesk@myrp.edu.sg" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Subject" class="form-label"></label>
+                <input asp-for="Subject" class="form-control" required />
+            </div>
+            <div class="mb-3">
+                <label asp-for="Body" class="form-label"></label>
+                <textarea asp-for="Body" class="form-control" rows="6" required></textarea>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label asp-for="MessageId" class="form-label"></label>
+                    <input asp-for="MessageId" class="form-control" placeholder="optional Message-ID" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label asp-for="InReplyTo" class="form-label"></label>
+                    <input asp-for="InReplyTo" class="form-control" placeholder="optional In-Reply-To" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Attachment" class="form-label">Attachment (optional)</label>
+                <input asp-for="Attachment" type="file" class="form-control" />
+            </div>
+            <button type="submit" class="btn btn-primary">Process email</button>
+            <a asp-action="TicketIndex" class="btn btn-link">Cancel</a>
+        </form>
+    </div>
+</div>

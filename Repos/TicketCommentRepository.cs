@@ -27,14 +27,18 @@ public class TicketCommentRepository
             AuthorRole = (AppRole)Enum.Parse(typeof(AppRole), r.authorrole, ignoreCase: true),
             Body = r.body,
             PostedAt = r.postedat,
-            IsInternal = r.isinternal
+            IsInternal = r.isinternal,
+            MessageId = Convert.ToString(r.messageid),
+            InReplyTo = Convert.ToString(r.inreplyto)
         }).ToList();
     }
 
     public async Task<bool> CreateAsync(TicketComment c, CancellationToken ct = default)
     {
-        const string sql = @"INSERT INTO TicketComment (TicketId, AuthorId, AuthorName, AuthorRole, Body, PostedAt, IsInternal)
-                             VALUES (@TicketId, @AuthorId, @AuthorName, @AuthorRole, @Body, @PostedAt, @IsInternal)";
+        const string sql = @"INSERT INTO TicketComment
+                             (TicketId, AuthorId, AuthorName, AuthorRole, Body, PostedAt, IsInternal, MessageId, InReplyTo)
+                             VALUES
+                             (@TicketId, @AuthorId, @AuthorName, @AuthorRole, @Body, @PostedAt, @IsInternal, @MessageId, @InReplyTo)";
         return await Db.ExecuteAsync(sql, new
         {
             c.TicketId,
@@ -43,7 +47,9 @@ public class TicketCommentRepository
             AuthorRole = c.AuthorRole.ToString(),
             c.Body,
             c.PostedAt,
-            IsInternal = c.IsInternal
+            IsInternal = c.IsInternal,
+            c.MessageId,
+            c.InReplyTo
         }, ct) == 1;
     }
 }

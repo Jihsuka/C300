@@ -23,6 +23,9 @@
         <a asp-controller="Account" asp-action="LeaveRequests" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "LeaveRequests" ? "active" : "")">
             <i class="bi bi-calendar3"></i> Absences
         </a>
+        <a asp-controller="Ticket" asp-action="IngestEmail" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "IngestEmail" ? "active" : "")">
+            <i class="bi bi-envelope-paper"></i> Ingest email
+        </a>
     }
 
     <a asp-controller="Account" asp-action="Notifications" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "Notifications" ? "active" : "")">

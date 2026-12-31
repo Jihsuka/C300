@@ -240,6 +240,39 @@
             </div>
         </div>
 
+        @if (Model.CanManage)
+        {
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h5">Communication</h2>
+                    <form asp-action="SendTicketEmail" method="post" class="row g-2 align-items-end">
+                        <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
+                        <div class="col-md-5">
+                            <label class="form-label">Email template</label>
+                            <select name="TemplateCode" class="form-select">
+                            @foreach (var template in Model.EmailTemplates)
+                            {
+                                <option value="@template.Code">@template.Code — @template.Subject</option>
+                            }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Send to</label>
+                            <select name="Recipient" class="form-select">
+                                <option value="submitter">Submitter</option>
+                                <option value="assignee">Assigned helpdesk</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary">Send email</button>
+                    </form>
+                    <p class="small text-muted mb-0 mt-2">
+                        Inbound mail can be simulated with <a asp-action="IngestEmail">Ingest email</a>.
+                        Delivery uses the SMTP server configured in appsettings.
+                    </p>
+                </div>
+            </div>
+        }
+
         <div class="card mb-3">
             <div class="card-body">
                 <h2 class="h5">Comments</h2>
@@ -264,6 +297,10 @@
                                 <small class="text-muted">@comment.PostedAt.ToLocalTime().ToString("g")</small>
                             </div>
                             <div class="mt-1">@comment.Body</div>
+                            @if (!string.IsNullOrEmpty(comment.InReplyTo))
+                            {
+                                <p class="small text-muted mb-0">In reply to <code>@comment.InReplyTo</code></p>
+                            }
                         </div>
                     }
                 }
@@ -271,6 +308,14 @@
                 <form asp-action="AddComment" method="post" class="mt-3">
                     <input type="hidden" name="TicketId" value="@Model.Ticket.Pid" />
                     <textarea name="Body" class="form-control mb-2" rows="3" placeholder="Write a comment..."></textarea>
+                    <div class="row g-2 mb-2">
+                        <div class="col">
+                            <input name="MessageId" class="form-control" placeholder="Message-ID (optional)" />
+                        </div>
+                        <div class="col">
+                            <input name="InReplyTo" class="form-control" placeholder="In-Reply-To (optional)" />
+                        </div>
+                    </div>
                     @if (Model.CanManage)
                     {
                         <input type="hidden" name="IsInternal" value="false" />

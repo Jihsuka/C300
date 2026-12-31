@@ -1,4 +1,4 @@
-using C300.Submissions;
+﻿using C300.Submissions;
 
 namespace C300.Models;
 
@@ -11,4 +11,6 @@ public class TicketCommentForm
     public string? Body { get; set; }
     public string? AuthorName { get; set; }
     public bool IsInternal { get; set; } = false;
+    public string? MessageId { get; set; }
+    public string? InReplyTo { get; set; }
 }

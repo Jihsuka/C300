@@ -24,6 +24,7 @@ public class TicketController : Controller
     private readonly NotificationRepository _notifications;
     private readonly EmailService _email;
     private readonly KnowledgeArticleRepository _knowledge;
+    private readonly EmailTemplateRepository _templates;
     private readonly IWebHostEnvironment _env;
 
     public TicketController(
@@ -37,6 +38,7 @@ public class TicketController : Controller
         NotificationRepository notifications,
         EmailService email,
         KnowledgeArticleRepository knowledge,
+        EmailTemplateRepository templates,
         IWebHostEnvironment env)
     {
         _tickets = tickets;
@@ -49,6 +51,7 @@ public class TicketController : Controller
         _notifications = notifications;
         _email = email;
         _knowledge = knowledge;
+        _templates = templates;
         _env = env;
     }
     #region About
@@ -612,6 +615,7 @@ public class TicketController : Controller
                 Links = links,
                 Suggestions = await _knowledge.GetSuggestionsAsync(ticket, 5, ct),
                 LinkedArticles = await _knowledge.GetLinksForTicketAsync(id, ct),
+                EmailTemplates = await _templates.GetPublishedAsync(ct),
                 KnowledgeLinkForm = new KnowledgeLinkForm { TicketId = id },
                 TriageForm = new TriageForm
                 {
@@ -838,6 +842,152 @@ public class TicketController : Controller
             TempData["Message"] = $"Knowledge article #{form.ArticleId} linked.";
             TempData["MsgType"] = "success";
             return RedirectToAction("TicketDetail", new { id = form.TicketId });
+        }
+
+        public async Task<IActionResult> SendTicketEmail(TicketEmailForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            var ticket = await _tickets.GetByIdAsync(form.TicketId, ct);
+            if (ticket is null) return NotFound();
+
+            var template = await _templates.GetByCodeAsync(form.TemplateCode, true, ct);
+            if (template is null)
+            {
+                TempData["Message"] = "Email template not found.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            var submitter = await _users.GetByUserIdAsync(ticket.SubmittedById, ct);
+            var assignee = string.IsNullOrEmpty(ticket.AssignedHelpdeskId)
+                ? null
+                : await _users.GetByUserIdAsync(ticket.AssignedHelpdeskId, ct);
+            var recipient = form.Recipient == "assignee" ? assignee?.Email : submitter?.Email;
+            if (string.IsNullOrWhiteSpace(recipient))
+            {
+                TempData["Message"] = "No recipient email is available for this ticket.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            var subject = template.Subject
+                .Replace("{0}", ticket.Pid.ToString())
+                .Replace("{1}", ticket.Title);
+            var body = template.Body
+                .Replace("{0}", ticket.Pid.ToString())
+                .Replace("{1}", ticket.Title)
+                .Replace("{2}", ticket.Status.ToString());
+
+            if (!await _email.SendAsync(recipient, subject, body, body, ct))
+            {
+                TempData["Message"] = "The email could not be sent. Check the SMTP configuration in appsettings and try again.";
+                TempData["MsgType"] = "danger";
+                return RedirectToAction("TicketDetail", new { id = form.TicketId });
+            }
+
+            TempData["Message"] = "Email sent.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = form.TicketId });
+        }
+
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> IngestEmail(CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            return View();
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> IngestEmail(InboundEmailForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            var senderId = await _users.GetUserIdByEmailAsync(form.From.Trim(), ct);
+            if (senderId is null)
+            {
+                TempData["Message"] = "The sender is not a registered user, so no ticket was created.";
+                TempData["MsgType"] = "warning";
+                return View(form);
+            }
+
+            var existingTicketId = EmailSubjectParser.ExtractTicketId(form.Subject);
+            if (existingTicketId is int ticketId)
+            {
+                var replyTicket = await _tickets.GetByIdAsync(ticketId, ct);
+                if (replyTicket is null || !CanAccess(user, replyTicket)) return NotFound();
+
+                var comment = new TicketComment
+                {
+                    TicketId = replyTicket.Pid,
+                    AuthorId = senderId,
+                    AuthorName = form.From.Trim(),
+                    AuthorRole = user.UserRole,
+                    Body = form.Body,
+                    PostedAt = DateTime.UtcNow,
+                    IsInternal = false,
+                    MessageId = form.MessageId,
+                    InReplyTo = form.InReplyTo
+                };
+
+                if (!await _comments.CreateAsync(comment, ct))
+                {
+                    TempData["Message"] = "The email reply could not be saved as a comment.";
+                    TempData["MsgType"] = "danger";
+                    return RedirectToAction("TicketDetail", new { id = ticketId });
+                }
+
+                var replyUpdated = await _tickets.GetByIdAsync(replyTicket.Pid, ct);
+                if (replyUpdated is not null)
+                    await NotifyTicketChangedAsync(replyUpdated, replyTicket.Status, null, "Inbound email reply received.", user.UserId, ct);
+
+                TempData["Message"] = "Inbound email appended as a reply to the existing ticket.";
+                TempData["MsgType"] = "success";
+                return RedirectToAction("TicketDetail", new { id = replyTicket.Pid });
+            }
+
+            var ticket = new Ticket
+            {
+                Title = form.Subject,
+                Description = form.Body,
+                Category = CategoryType.Other,
+                Priority = ThreatLevel.Medium,
+                Impact = ImpactLevel.Medium,
+                Urgency = UrgencyLevel.Medium,
+                Location = string.Empty,
+                SubmittedById = senderId,
+                SubmittedAt = DateTime.UtcNow,
+                LastUpdatedAt = DateTime.UtcNow
+            };
+
+            var created = await _tickets.CreateAsync(ticket, ct);
+            var assignedHelpdesk = await AssignBestHelpdeskAsync(ct, ticket.Category.ToString(), ticket.Priority.ToString());
+            if (assignedHelpdesk is not null)
+                await _tickets.AssignWithHistoryAsync(created.Pid, assignedHelpdesk, user.UserId, ct);
+
+            if (form.Attachment is { Length: > 0 } file && !await SaveAttachmentAsync(created.Pid, user.UserId, file, ct))
+            {
+                TempData["Message"] = "Ticket created, but the attachment was not saved.";
+                TempData["MsgType"] = "warning";
+            }
+
+            var updated = await _tickets.GetByIdAsync(created.Pid, ct);
+            if (updated is not null)
+                await NotifyTicketChangedAsync(updated, TicketStatus.Open, null, "Inbound email received.", user.UserId, ct);
+
+            TempData["Message"] = "Inbound email created a ticket.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = created.Pid });
         }
 
         [HttpPost]
@@ -1165,7 +1315,9 @@ public class TicketController : Controller
                 AuthorRole = user.UserRole,
                 Body = form.Body.Trim(),
                 PostedAt = DateTime.UtcNow,
-                IsInternal = isStaff && form.IsInternal
+                IsInternal = isStaff && form.IsInternal,
+                MessageId = form.MessageId,
+                InReplyTo = form.InReplyTo
             };
 
             if (!await _comments.CreateAsync(comment, ct))
