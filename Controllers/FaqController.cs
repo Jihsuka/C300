@@ -15,6 +15,11 @@ namespace C300.Controllers
                 cancellationToken: ct)).ToList();
             return View(list);
         }
+
+        public IActionResult Index()
+                {
+                    return RedirectToAction("Faq");
+                }
         #endregion
 
         #region FAQ description

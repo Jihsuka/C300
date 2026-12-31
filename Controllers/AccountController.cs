@@ -121,10 +121,9 @@ public class AccountController : Controller
 
     #region Display users
     [Authorize(Roles = "admin")]
-    public IActionResult Users()
+    public async Task<IActionResult> Users(CancellationToken ct)
     {
-        List<UserModel> list = DBUtl.GetList<UserModel>(
-            "SELECT * FROM ITuser WHERE UserRole='user' OR UserRole='helpdesk'");
+        var list = await _users.GetUserAndHelpdeskAsync(ct);
         return View(list);
     }
     #endregion
@@ -140,35 +139,41 @@ public class AccountController : Controller
     #region User Register post
     [AllowAnonymous]
     [HttpPost]
-    public IActionResult UserRegister(UserModel usr)
-    {
-        ModelState.Remove("UserRole");
-        ModelState.Remove("UserPw2");
-
-        if (!ModelState.IsValid)
+    public async Task<IActionResult> UserRegister(UserModel usr, CancellationToken ct)
         {
-            TempData["Message"] = "Invalid Input";
-            TempData["MsgType"] = "warning";
-            return View("UserRegister");
-        }
+            ModelState.Remove("UserRole");
+            ModelState.Remove("UserPw2");
+
+            if (!ModelState.IsValid)
+            {
+                TempData["Message"] = "Invalid Input";
+                TempData["MsgType"] = "warning";
+                return View("UserRegister");
+            }
 
 
-        DataTable existing = DBUtl.GetTable(
-            "SELECT * FROM ITuser WHERE UserId='{0}' OR Email='{1}'",
-            usr.UserId, usr.Email);
+            if (await _users.ExistsByUserIdOrEmailAsync(usr.UserId, usr.Email, ct))
+            {
+                TempData["Message"] = "User ID or Email is already registered";
+                TempData["MsgType"] = "warning";
+                return View("UserRegister");
+            }
 
-        if (existing.Rows.Count > 0)
-        {
-            TempData["Message"] = "User ID or Email is already registered";
-            TempData["MsgType"] = "warning";
-            return View("UserRegister");
-        }
+            var newUser = new ApplicationUser
+            {
+                UserId = usr.UserId,
+                UserPw = PasswordHasher.Hash(usr.UserPw),
+                Email = usr.Email,
+                MobileNo = usr.MobileNo,
+                NationalId = string.Empty,
+                UserRole = AppRole.User,
+                School = usr.School,
+                LastLogin = DateTime.UtcNow,
+                IsAvailable = true,
+                MustChangePassword = false
+            };
 
-        string sql =
-          @"INSERT INTO ITUser(UserId, UserPw, Email, MobileNo, UserRole, School)
-            VALUES('{0}', HASHBYTES('SHA1','{1}'), '{2}', '{3}', 'user', '{4}')";
-
-        if (DBUtl.ExecSQL(sql, usr.UserId, usr.UserPw, usr.Email, usr.MobileNo, usr.School) == 1)
+            if (await _users.CreateAsync(newUser, ct))
         {
             string template = @"<h2>Hi {0},</h2><br/>
                 <h1 style='color:red;'>Welcome to the system</h1>
@@ -209,7 +214,7 @@ public class AccountController : Controller
     #region Staff Register post
     [Authorize(Roles = "admin")]
     [HttpPost]
-    public IActionResult StaffRegister(AdminModel staffmember)
+    public async Task<IActionResult> StaffRegister(AdminModel staffmember, CancellationToken ct)
     {
         ModelState.Remove("UserRole");
 
@@ -222,17 +227,36 @@ public class AccountController : Controller
             TempData["MsgType"] = "danger";
             return View("StaffRegister");
         }
-        string insert = @"INSERT INTO ITuser(UserId, UserPw, Email, MobileNo, School, UserRole) VALUES
-             ('{0}', HASHBYTES('SHA1', '{1}'), '{2}', '{3}', 'nil', 'helpdesk')";
 
-        if (DBUtl.ExecSQL(insert, staffmember.UserId, staffmember.UserPw, staffmember.Email, staffmember.MobileNo) == 1)
+        if (await _users.ExistsByUserIdOrEmailAsync(staffmember.UserId, staffmember.Email, ct))
+        {
+            TempData["Message"] = "User ID or Email is already registered";
+            TempData["MsgType"] = "warning";
+            return View("StaffRegister");
+        }
+
+        var newUser = new ApplicationUser
+        {
+            UserId = staffmember.UserId,
+            UserPw = PasswordHasher.Hash(staffmember.UserPw),
+            Email = staffmember.Email,
+            MobileNo = staffmember.MobileNo,
+            NationalId = string.Empty,
+            UserRole = AppRole.Helpdesk,
+            School = string.Empty,
+            LastLogin = DateTime.UtcNow,
+            IsAvailable = true,
+            MustChangePassword = false
+        };
+
+        if (await _users.CreateAsync(newUser, ct))
         {
             TempData["Message"] = "Staff Successfully Registered";
             TempData["MsgType"] = "success";
         }
         else
         {
-            TempData["Message"] = DBUtl.DB_Message;
+            TempData["Message"] = "Staff could not be registered.";
             TempData["MsgType"] = "danger";
         }
         return RedirectToAction(REDIRECT_ACTN, REDIRECT_CNTR);
@@ -241,18 +265,18 @@ public class AccountController : Controller
 
     #region Delete user
     [Authorize(Roles = "admin")]
-    public IActionResult Delete(string id)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
-        string delete = "DELETE FROM ITuser WHERE UserId='{0}'";
-        int res = DBUtl.ExecSQL(delete, id);
-        if (res == 1)
+        if (await _users.DeleteAsync(id, ct))
         {
             TempData["Message"] = "User Record Deleted";
             TempData["MsgType"] = "success";
         }
         else
         {
-            TempData["Message"] = DBUtl.DB_Message;
+            TempData["Message"] = "User Record Not Found or Could Not Be Deleted";
             TempData["MsgType"] = "danger";
         }
         return RedirectToAction("Users");
@@ -382,10 +406,10 @@ public class AccountController : Controller
 
     #region Verify User ID (Remote Validation)
     [AllowAnonymous]
-    public IActionResult VerifyUserID(string userId)
+    public async Task<IActionResult> VerifyUserID(string userId, CancellationToken ct)
     {
-        string select = "SELECT * FROM ITuser WHERE UserId='{0}'";
-        if (DBUtl.GetTable(select, userId).Rows.Count > 0)
+        var user = await _users.GetByUserIdAsync(userId, ct);
+        if (user is not null)
         {
             return Json($"[{userId}] already in use");
         }
@@ -425,7 +449,7 @@ public class AccountController : Controller
     #region LOA post
     [Authorize(Roles = "admin, helpdesk")]
     [HttpPost]
-    public IActionResult LOA(LeaveModel user)
+    public async Task<IActionResult> LOA(LeaveModel user, CancellationToken ct)
     {
         ModelState.Remove("StaffId");
 
@@ -454,18 +478,24 @@ public class AccountController : Controller
         }
 
         string userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? string.Empty;
+        var request = new LeaveRequest
+        {
+            SubmittedById = userId,
+            From = user.LeaveStartDate,
+            To = user.LeaveEndDate,
+            Reason = user.Reason,
+            Status = LeaveStatus.Pending,
+            SubmittedAt = DateTime.UtcNow
+        };
 
-        string insert = @"INSERT INTO Leave(LeaveStartDate, LeaveEndDate, Reason, SubmittedBy) VALUES
-                          ('{0:yyyy-MM-dd}', '{1:yyyy-MM-dd}', '{2}', '{3}')";
-        int res = DBUtl.ExecSQL(insert, user.LeaveStartDate, user.LeaveEndDate, user.Reason, userId);
-        if (res == 1)
+        if (await _leave.CreateAsync(request, ct))
         {
             TempData["Message"] = "Leave has been applied";
             TempData["MsgType"] = "success";
         }
         else
         {
-            TempData["Message"] = DBUtl.DB_Message;
+            TempData["Message"] = "Leave could not be applied.";
             TempData["MsgType"] = "danger";
         }
         return RedirectToAction("ViewLeave", "Account");
@@ -474,36 +504,56 @@ public class AccountController : Controller
 
     #region View all leave
     [Authorize(Roles = "admin, helpdesk")]
-    public IActionResult ViewLeave()
+    public async Task<IActionResult> ViewLeave(CancellationToken ct)
     {
-        DataTable dt = DBUtl.GetTable("SELECT * FROM Leave ORDER BY LeaveStartDate DESC");
-        return View("ViewLeave", dt.Rows);
+        var leaves = await _leave.GetAllAsync(ct);
+        var list = leaves.Select(lr => new LeaveModel
+        {
+            LeaveID = lr.Pid,
+            SubmittedBy = lr.SubmittedById,
+            LeaveStartDate = lr.From,
+            LeaveEndDate = lr.To,
+            Reason = lr.Reason
+        }).ToList();
+        return View("ViewLeave", list);
     }
     #endregion
 
     #region Update LOA view
     [Authorize(Roles = "admin, helpdesk")]
-    public IActionResult UpdateLOA(string id)
+    public async Task<IActionResult> UpdateLOA(string id, CancellationToken ct)
     {
-        string sql = @"SELECT LeaveID, LeaveStartDate, LeaveEndDate, Reason, SubmittedBy FROM Leave WHERE LeaveID = '{0}'";
-        List<LeaveModel> list = DBUtl.GetList<LeaveModel>(sql, id);
-        if (list.Count == 1)
-        {
-            return View(list[0]);
-        }
-        else
+        if (!int.TryParse(id, out var leaveId))
         {
             TempData["Message"] = "Leave record not found";
             TempData["MsgType"] = "warning";
             return RedirectToAction("ViewLeave");
         }
+
+        var leave = await _leave.GetByIdAsync(leaveId, ct);
+        if (leave is null)
+        {
+            TempData["Message"] = "Leave record not found";
+            TempData["MsgType"] = "warning";
+            return RedirectToAction("ViewLeave");
+        }
+
+        var user = new LeaveModel
+        {
+            LeaveID = leave.Pid,
+            SubmittedBy = leave.SubmittedById,
+            LeaveStartDate = leave.From,
+            LeaveEndDate = leave.To,
+            Reason = leave.Reason
+        };
+        return View(user);
     }
     #endregion
 
     #region Update LOA post
     [Authorize(Roles = "admin, helpdesk")]
     [HttpPost]
-    public IActionResult UpdateLOA(LeaveModel user)
+    public async Task<IActionResult> UpdateLOA(LeaveModel user, CancellationToken ct)
     {
         ModelState.Remove("StaffId");
 
@@ -514,16 +564,21 @@ public class AccountController : Controller
             return View("UpdateLOA", user);
         }
 
-        string update = @"UPDATE Leave SET LeaveStartDate='{1:yyyy-MM-dd}', LeaveEndDate='{2:yyyy-MM-dd}', Reason='{3}' WHERE LeaveID={0}";
-        int res = DBUtl.ExecSQL(update, user.LeaveID, user.LeaveStartDate, user.LeaveEndDate, user.Reason);
-        if (res == 1)
+        if (user.LeaveEndDate < user.LeaveStartDate)
+        {
+            TempData["Message"] = "End Date cannot be earlier than Start Date";
+            TempData["MsgType"] = "danger";
+            return View("UpdateLOA", user);
+        }
+
+        if (await _leave.UpdateDetailsAsync(user.LeaveID, user.LeaveStartDate, user.LeaveEndDate, user.Reason, ct))
         {
             TempData["Message"] = "Leave has been Updated";
             TempData["MsgType"] = "success";
         }
         else
         {
-            TempData["Message"] = DBUtl.DB_Message;
+            TempData["Message"] = "Leave could not be updated.";
             TempData["MsgType"] = "danger";
         }
         return RedirectToAction("ViewLeave", "Account");
@@ -532,27 +587,23 @@ public class AccountController : Controller
 
     #region Delete LOA
     [Authorize(Roles = "admin")]
-    public IActionResult DeleteLOA(int id)
+    public async Task<IActionResult> DeleteLOA(int id, CancellationToken ct)
     {
-        DataTable ds = DBUtl.GetTable("SELECT * FROM Leave WHERE LeaveID={0}", id);
-        if (ds.Rows.Count != 1)
+        var leave = await _leave.GetByIdAsync(id, ct);
+        if (leave is null)
         {
             TempData["Message"] = "Leave record does not exist";
             TempData["MsgType"] = "warning";
         }
+        else if (await _leave.DeleteAsync(id, ct))
+        {
+            TempData["Message"] = "Leave Deleted";
+            TempData["MsgType"] = "success";
+        }
         else
         {
-            int res = DBUtl.ExecSQL("DELETE FROM Leave WHERE LeaveID={0}", id);
-            if (res == 1)
-            {
-                TempData["Message"] = "Leave Deleted";
-                TempData["MsgType"] = "success";
-            }
-            else
-            {
-                TempData["Message"] = DBUtl.DB_Message;
-                TempData["MsgType"] = "danger";
-            }
+            TempData["Message"] = "Leave could not be deleted.";
+            TempData["MsgType"] = "danger";
         }
         return RedirectToAction("ViewLeave", "Account");
     }

@@ -62,6 +62,20 @@ public class LeaveRepository
             Id = id
         }, ct) == 1;
     }
+    public async Task<bool> UpdateDetailsAsync(int id, DateTime start, DateTime end, string reason, CancellationToken ct = default)
+    {
+        const string sql = @"UPDATE Leave
+                            SET LeaveStartDate = @Start, LeaveEndDate = @End, Reason = @Reason
+                            WHERE LeaveID = @Id";
+        return await Db.ExecuteAsync(sql, new { Start = start, End = end, Reason = reason, Id = id }, ct) == 1;
+    }
+
+    public async Task<bool> DeleteAsync(int id, CancellationToken ct = default)
+    {
+        const string sql = "DELETE FROM Leave WHERE LeaveID = @Id";
+        return await Db.ExecuteAsync(sql, new { Id = id }, ct) == 1;
+    }
+
     public async Task<IEnumerable<string>> GetActiveLeaveIdsAsync(CancellationToken ct = default)
     {
         const string sql = @"

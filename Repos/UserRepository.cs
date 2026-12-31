@@ -72,6 +72,16 @@ public class UserRepository
         }).ToList();
     }
 
+    public async Task<List<UserModel>> GetUserAndHelpdeskAsync(CancellationToken ct = default)
+    {
+        const string sql = @"SELECT UserId, Email, MobileNo, UserRole
+                            FROM ITuser
+                            WHERE UserRole = 'user' OR UserRole = 'helpdesk'
+                            ORDER BY UserId";
+        var rows = await Db.QueryAsync<UserModel>(sql, ct);
+        return rows.ToList();
+    }
+
     public async Task<bool> CreateAsync(ApplicationUser user, CancellationToken ct = default)
     {
         const string sql = @"INSERT INTO ITuser (UserId, UserPw, Email, MobileNo, NationalId, UserRole, School, LastLogin, IsAvailable, MustChangePassword)

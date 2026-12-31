@@ -24,28 +24,38 @@ public static class EmailUtl
     private static readonly int PORT = 587;                         // Tested OK Jan '23 PK
 
     public static bool SendEmail(string recipient,
-                                 string subject, string msg,
-                             out string error)
-    {
-        SmtpClient client = new(HOST, PORT);
-        client.EnableSsl = true;
-        client.Timeout = 20000;
-        client.Credentials = new System.Net.NetworkCredential(EMAIL_ID, EMAIL_PW);
+                                     string subject, string msg,
+                                 out string error)
+        {
+            error = "";
+            if (string.IsNullOrWhiteSpace(EMAIL_ID))
+            {
+                error = "Email settings are not configured.";
+                return false;
+            }
+            if (string.IsNullOrWhiteSpace(recipient))
+            {
+                error = "Recipient email is required.";
+                return false;
+            }
 
-        MailMessage mm = new(EMAIL_ID, recipient, subject, msg);
-        mm.IsBodyHtml = true;
-        bool success = true;
-        error = "";
-        try
-        {
-            client.Send(mm);
+            try
+            {
+                SmtpClient client = new(HOST, PORT);
+                client.EnableSsl = true;
+                client.Timeout = 20000;
+                client.Credentials = new System.Net.NetworkCredential(EMAIL_ID, EMAIL_PW);
+
+                MailMessage mm = new(EMAIL_ID, recipient, subject, msg);
+                mm.IsBodyHtml = true;
+                client.Send(mm);
+                return true;
+            }
+            catch (Exception e)
+            {
+                error = e.Message;
+                return false;
+            }
         }
-        catch (Exception e)
-        {
-            error = e.Message;
-            success = false;
-        }
-        return success;
-    }
 
 }

@@ -258,8 +258,7 @@ public class TicketController : Controller
     [Authorize(Roles = "admin, helpdesk")]
     public IActionResult ViewTicket()
     {
-        List<TicketModel> list = DBUtl.GetList<TicketModel>("SELECT * FROM Ticket ORDER BY DateTime DESC");
-        return View(list);
+        return RedirectToAction("Index");
     }
     #endregion
 

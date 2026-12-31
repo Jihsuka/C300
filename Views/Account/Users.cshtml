@@ -59,13 +59,16 @@
                                 <td>@user.Email</td>
                                 <td>@user.MobileNo</td>
                                 <td class="text-center">
-                                    <a class="btn btn-danger"
-                                       asp-controller="Account"
-                                       asp-action="Delete"
-                                       asp-route-id="@user.UserId"
-                                       onclick="return confirm('Delete User [@user.UserId]')">
-                                        <i class="fas fa-trash-alt"></i> 
-                                    </a>
+                                    <form asp-controller="Account"
+                                      asp-action="Delete"
+                                      asp-route-id="@user.UserId"
+                                      method="post"
+                                      class="d-inline"
+                                      onsubmit="return confirm('Delete User [@user.UserId]')">
+                                        <button type="submit" class="btn btn-danger">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </form>
                                 </td>
                                 <td class="text-right">@user.UserRole</td>
                             </tr>

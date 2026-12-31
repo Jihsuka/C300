@@ -1,4 +1,6 @@
-﻿@{
+﻿@model List<C300.Models.LeaveModel>
+
+@{
     Layout = "_Layout";
 }
 <style>
@@ -64,21 +66,21 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (DataRow row in Model)
+                    @foreach (C300.Models.LeaveModel row in Model)
                     {
                         <tr>
-                            <td style="text-align: left;">@row["LeaveID"]</td>
-                            <td style="text-align: center;">@row["LeaveStartDate"]</td>
-                            <td style="text-align: center;">@row["LeaveEndDate"]</td>
-                            <td style="text-align: center;">@row["SubmittedBy"]</td>
+                            <td style="text-align: left;">@row.LeaveID</td>
+                            <td style="text-align: center;">@row.LeaveStartDate</td>
+                            <td style="text-align: center;">@row.LeaveEndDate</td>
+                            <td style="text-align: center;">@row.SubmittedBy</td>
                             @if (User.IsInRole("admin"))
                             {
                                 <td class="text-center">
-                                    <a asp-controller="Account" asp-action="UpdateLOA" asp-route-id="@row["LeaveID"]">
+                                    <a asp-controller="Account" asp-action="UpdateLOA" asp-route-id="@row.LeaveID">
                                         <i class="fas fa-edit"></i> 
                                     </a>
-                                    <a asp-controller="Account" asp-action="DeleteLOA" asp-route-id="@row["LeaveID"]"
-                                       onclick="return confirm('Delete Ticket <@row["Reason"]>')">
+                                    <a asp-controller="Account" asp-action="DeleteLOA" asp-route-id="@row.LeaveID"
+                                       onclick="return confirm('Delete Leave <@row.Reason>')">
                                         <i class="fas fa-trash-alt"></i> 
                                     </a>
                                 </td>
@@ -86,7 +88,7 @@
                             else if (User.IsInRole("helpdesk"))
                             {
                                 <td class="text-center">
-                                    <a asp-controller="Account" asp-action="UpdateLOA" asp-route-id="@row["LeaveID"]">
+                                    <a asp-controller="Account" asp-action="UpdateLOA" asp-route-id="@row.LeaveID">
                                         <i class="fas fa-edit"></i> 
                                     </a>
                                 </td>
