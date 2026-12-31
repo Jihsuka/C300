@@ -1,4 +1,5 @@
-﻿using C300.Models;
+﻿using System.Text;
+using C300.Models;
 using C300.Repos;
 using C300.Services;
 using C300.Submissions;
@@ -25,6 +26,9 @@ public class TicketController : Controller
     private readonly EmailService _email;
     private readonly KnowledgeArticleRepository _knowledge;
     private readonly EmailTemplateRepository _templates;
+    private readonly CsatSurveyRepository _surveys;
+    private readonly AuditLogRepository _audit;
+    private readonly OperationsReportRepository _operations;
     private readonly IWebHostEnvironment _env;
 
     public TicketController(
@@ -39,6 +43,9 @@ public class TicketController : Controller
         EmailService email,
         KnowledgeArticleRepository knowledge,
         EmailTemplateRepository templates,
+        CsatSurveyRepository surveys,
+        AuditLogRepository audit,
+        OperationsReportRepository operations,
         IWebHostEnvironment env)
     {
         _tickets = tickets;
@@ -52,6 +59,9 @@ public class TicketController : Controller
         _email = email;
         _knowledge = knowledge;
         _templates = templates;
+        _surveys = surveys;
+        _audit = audit;
+        _operations = operations;
         _env = env;
     }
     #region About
@@ -546,6 +556,7 @@ public class TicketController : Controller
             };
 
             var created = await _tickets.CreateAsync(ticket, ct);
+            await AuditAsync("ticket", created.Pid, "TicketCreated", user.UserId, form.Title, ct);
             var assignedHelpdesk = await AssignBestHelpdeskAsync(ct, ticket.Category.ToString(), ticket.Priority.ToString());
             if (assignedHelpdesk is not null)
             {
@@ -616,6 +627,7 @@ public class TicketController : Controller
                 Suggestions = await _knowledge.GetSuggestionsAsync(ticket, 5, ct),
                 LinkedArticles = await _knowledge.GetLinksForTicketAsync(id, ct),
                 EmailTemplates = await _templates.GetPublishedAsync(ct),
+                CsatSurvey = await _surveys.GetByTicketIdAsync(id, ct),
                 KnowledgeLinkForm = new KnowledgeLinkForm { TicketId = id },
                 TriageForm = new TriageForm
                 {
@@ -844,6 +856,136 @@ public class TicketController : Controller
             return RedirectToAction("TicketDetail", new { id = form.TicketId });
         }
 
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> SendCsat(int ticketId, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            var ticket = await _tickets.GetByIdAsync(ticketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket)) return Forbid();
+
+            var survey = await _surveys.GetOrCreateByTicketAsync(ticketId, ct);
+            if (survey.SubmittedAt is not null)
+            {
+                TempData["Message"] = "This ticket already has a submitted CSAT survey.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = ticketId });
+            }
+
+            var submitter = await _users.GetByUserIdAsync(ticket.SubmittedById, ct);
+            if (submitter is null || string.IsNullOrWhiteSpace(submitter.Email))
+            {
+                TempData["Message"] = "The submitter has no email address, so the survey could not be sent.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("TicketDetail", new { id = ticketId });
+            }
+
+            var url = Url.Action("CsatSurvey", "Ticket", new { token = survey.Token }, Request.Scheme);
+            var subject = $"[Ticket #{ticket.Pid}] How was your experience?";
+            var body = $"Hello,\n\nPlease take a quick survey about your recent support request:\n\n{url}\n\nThank you.";
+            if (!await _email.SendAsync(submitter.Email, subject, body, body, ct))
+            {
+                TempData["Message"] = "The survey email could not be sent. Check the SMTP configuration; the survey link is still available on this ticket.";
+                TempData["MsgType"] = "danger";
+                return RedirectToAction("TicketDetail", new { id = ticketId });
+            }
+
+            await _surveys.MarkSentAsync(survey.Pid, ct);
+            await AuditAsync("ticket", ticketId, "CsatSent", user.UserId, survey.Token, ct);
+            TempData["Message"] = "CSAT survey emailed.";
+            TempData["MsgType"] = "success";
+            return RedirectToAction("TicketDetail", new { id = ticketId });
+        }
+
+        public async Task<IActionResult> CsatSurvey(string token, CancellationToken ct)
+        {
+            var survey = await _surveys.GetByTokenAsync(token, ct);
+            if (survey is null) return NotFound();
+            return View(survey);
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CsatSubmit(CsatSurveyForm form, CancellationToken ct)
+        {
+            if (form.Score is null || form.Score < 1 || form.Score > 5 || string.IsNullOrWhiteSpace(form.Token))
+                return RedirectToAction("CsatSurvey", new { token = form.Token });
+
+            if (!await _surveys.SubmitAsync(form.Token, form.Score, form.Comment, ct))
+                return RedirectToAction("CsatSurvey", new { token = form.Token });
+
+            return RedirectToAction("CsatSurvey", new { token = form.Token });
+        }
+
+        public async Task<IActionResult> CsatReport(CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            return View(await _surveys.GetReportAsync(ct));
+        }
+
+        private async Task AuditAsync(string entityType, int entityId, string action, string? userId, string? details, CancellationToken ct)
+        {
+            await _audit.LogAsync(entityType, entityId, action, userId, details, ct);
+        }
+
+        public async Task<IActionResult> AuditLog(CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            return View(new AuditLogViewModel { Events = await _audit.GetRecentAsync(200, ct) });
+        }
+
+        public async Task<IActionResult> AuditLogCsv(CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            var rows = await _audit.GetAllAsync(ct);
+            var sb = new StringBuilder();
+            sb.AppendLine("Id,EntityType,EntityId,Action,UserId,Details,CreatedAt");
+            foreach (var row in rows)
+            {
+                sb.Append(row.Pid).Append(',')
+                  .Append(Csv(row.EntityType)).Append(',')
+                  .Append(row.EntityId).Append(',')
+                  .Append(Csv(row.Action)).Append(',')
+                  .Append(Csv(row.UserId)).Append(',')
+                  .Append(Csv(row.Details)).Append(',')
+                  .Append(row.CreatedAt.ToUniversalTime().ToString("O")).AppendLine();
+            }
+
+            return File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", $"audit-{DateTime.UtcNow:yyyyMMddHHmmss}.csv");
+        }
+
+        public async Task<IActionResult> OperationsReport(CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+            if (!CanManage(user)) return Forbid();
+
+            return View(await _operations.GetAsync(ct));
+        }
+
+        private static string Csv(string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            var escaped = value.Replace("\"", "\"\"");
+            return escaped.Contains(',') || escaped.Contains('"') || escaped.Contains('\n') || escaped.Contains('\r')
+                ? $"\"{escaped}\""
+                : escaped;
+        }
+
         public async Task<IActionResult> SendTicketEmail(TicketEmailForm form, CancellationToken ct)
         {
             var user = await GetCurrentUserAsync(ct);
@@ -888,6 +1030,7 @@ public class TicketController : Controller
                 return RedirectToAction("TicketDetail", new { id = form.TicketId });
             }
 
+            await AuditAsync("ticket", form.TicketId, "EmailSent", user.UserId, form.TemplateCode, ct);
             TempData["Message"] = "Email sent.";
             TempData["MsgType"] = "success";
             return RedirectToAction("TicketDetail", new { id = form.TicketId });
@@ -1020,7 +1163,15 @@ public class TicketController : Controller
 
             var updated = await _tickets.GetByIdAsync(form.TicketId, ct);
             if (updated is not null)
+            {
                 await NotifyTicketChangedAsync(updated, form.ProposedStatus, form.ProposedSolution, form.Comment, user.UserId, ct);
+                await AuditAsync("ticket", form.TicketId, "StatusUpdated", user.UserId, form.ProposedStatus.ToString(), ct);
+            }
+
+            if (form.ProposedStatus == TicketStatus.Resolved || form.ProposedStatus == TicketStatus.Closed)
+            {
+                await _surveys.GetOrCreateByTicketAsync(form.TicketId, ct);
+            }
 
             TempData["Message"] = "Ticket status updated.";
             TempData["MsgType"] = "success";
@@ -1326,6 +1477,8 @@ public class TicketController : Controller
                 TempData["MsgType"] = "danger";
                 return RedirectToAction("TicketDetail", new { id = form.TicketId });
             }
+
+            await AuditAsync("ticket", ticket.Pid, "CommentAdded", user.UserId, (form.IsInternal ? "Internal: " : "") + form.Body.Trim(), ct);
 
             if (isStaff && !form.IsInternal)
                 await _tickets.RecordFirstResponseAsync(ticket.Pid, DateTime.UtcNow, ct);

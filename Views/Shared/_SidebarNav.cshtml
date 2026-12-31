@@ -26,6 +26,15 @@
         <a asp-controller="Ticket" asp-action="IngestEmail" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "IngestEmail" ? "active" : "")">
             <i class="bi bi-envelope-paper"></i> Ingest email
         </a>
+        <a asp-controller="Ticket" asp-action="CsatReport" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "CsatReport" ? "active" : "")">
+            <i class="bi bi-star"></i> CSAT report
+        </a>
+        <a asp-controller="Ticket" asp-action="AuditLog" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "AuditLog" ? "active" : "")">
+            <i class="bi bi-shield-check"></i> Audit log
+        </a>
+        <a asp-controller="Ticket" asp-action="OperationsReport" class="@(ViewContext.RouteData.Values["controller"]?.ToString() == "Ticket" && ViewContext.RouteData.Values["action"]?.ToString() == "OperationsReport" ? "active" : "")">
+            <i class="bi bi-graph-up"></i> Operations
+        </a>
     }
 
     <a asp-controller="Account" asp-action="Notifications" class="@(ViewContext.RouteData.Values["action"]?.ToString() == "Notifications" ? "active" : "")">
