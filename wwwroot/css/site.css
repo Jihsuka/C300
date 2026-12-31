@@ -1,5 +1,5 @@
 :root {
-    --app-sidebar-width: 276px;
+    --app-sidebar-width: 292px;
     --app-topbar-height: 74px;
     --app-bg: #f1f5f9;
     --app-surface: #ffffff;
@@ -191,12 +191,14 @@ hr {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 10px 12px;
+    min-height: 40px;
+    padding: 9px 12px;
     border-radius: 12px;
     color: var(--app-sidebar-text);
     font-size: 0.92rem;
     font-weight: 500;
     line-height: 1.25;
+    white-space: nowrap;
     text-decoration: none;
     transition: background-color 180ms ease, color 180ms ease, transform 180ms ease;
 }

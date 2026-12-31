@@ -13,7 +13,7 @@
     <title>@pageTitle · IT Helpdesk</title>
     <link href="~/lib/bootstrap/css/bootstrap.min.css" rel="stylesheet" />
     <link href="~/lib/bootstrap/font/bootstrap-icons.min.css" rel="stylesheet" />
-    <link href="~/css/site.css" rel="stylesheet" />
+    <link href="~/css/site.css?v=2" rel="stylesheet" />
     @RenderSection("Head", false)
 </head>
 <body class="app-body">
@@ -29,8 +29,10 @@
         </a>
 
         <div class="app-nav-wrap">
-            <partial name="_SidebarNav" />
-        </div>
+                    <nav class="app-nav" aria-label="Main navigation">
+                        <partial name="_SidebarNav" />
+                    </nav>
+                </div>
 
         <div class="app-sidebar-footer">
             <div class="app-user">
