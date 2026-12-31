@@ -1,27 +1,53 @@
 @model C300.Models.UserDashboard
+
 @{
     Layout = "_Layout";
+    ViewData["Title"] = "My Dashboard";
 }
 
-<div class="container mt-4">
-    <h4><i class="bi bi-person-circle me-2"></i>My Dashboard</h4>
-    <div class="row g-3 mt-1">
-        <div class="col-md-4">
-            <div class="tile">
-                <div class="label">Open Tickets</div>
-                <div class="value">@Model.MyOpenTickets</div>
+<div class="app-section-title">
+    <div>
+        <h1><i class="bi bi-person-circle me-2"></i>My Dashboard</h1>
+        <p class="text-muted mb-0">@DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm") UTC</p>
+    </div>
+    <span class="badge bg-primary-subtle text-primary-emphasis">My workspace</span>
+</div>
+
+<div class="app-stat-grid">
+    <div class="app-stat">
+        <div class="label">Open Tickets</div>
+        <div class="value">@Model.MyOpenTickets</div>
+        <div class="hint">Requests still open</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Pending</div>
+        <div class="value">@Model.MyPendingTickets</div>
+        <div class="hint">Waiting for update</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Resolved This Month</div>
+        <div class="value">@Model.MyResolvedThisMonth</div>
+        <div class="hint">Completed requests</div>
+    </div>
+</div>
+
+<div class="card card-hover mt-1">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h2 class="h5 mb-1">Quick actions</h2>
+                <p class="text-muted mb-0">Keep track of your requests or raise a new one.</p>
             </div>
-        </div>
-        <div class="col-md-4">
-            <div class="tile">
-                <div class="label">Pending</div>
-                <div class="value">@Model.MyPendingTickets</div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="tile">
-                <div class="label">Resolved This Month</div>
-                <div class="value">@Model.MyResolvedThisMonth</div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" asp-controller="Ticket" asp-action="CreateTicket">
+                    <i class="bi bi-plus-lg me-1"></i>New ticket
+                </a>
+                <a class="btn btn-outline-secondary" asp-controller="Ticket" asp-action="TicketIndex">
+                    <i class="bi bi-inbox me-1"></i>My tickets
+                </a>
+                <a class="btn btn-outline-secondary" asp-controller="Account" asp-action="MyLeaveRequest">
+                    <i class="bi bi-calendar-check me-1"></i>My leave
+                </a>
             </div>
         </div>
     </div>

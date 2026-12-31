@@ -46,6 +46,7 @@ body.app-public-body {
 
 body.app-body {
     padding-left: var(--app-sidebar-width);
+    color-scheme: light;
 }
 
 a {

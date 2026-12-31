@@ -1,62 +1,78 @@
 @model C300.Models.DashboardStats
+
 @{
     Layout = "_Layout";
+    ViewData["Title"] = "Admin Dashboard";
 }
 
-<div class="container mt-4">
-    <h4><i class="bi bi-speedometer2 me-2"></i>Admin Dashboard</h4>
-    <p class="text-muted">@DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm") UTC</p>
-
-    <div class="row g-3">
-        <div class="col-md-3">
-            <div class="tile">
-                <div class="label">Open</div>
-                <div class="value">@Model.OpenTickets</div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="tile">
-                <div class="label">Pending</div>
-                <div class="value">@Model.PendingTickets</div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="tile">
-                <div class="label">Critical Open</div>
-                <div class="value text-danger">@Model.CriticalOpen</div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="tile">
-                <div class="label">Unassigned</div>
-                <div class="value text-warning">@Model.UnassignedTickets</div>
-            </div>
-        </div>
+<div class="app-section-title">
+    <div>
+        <h1><i class="bi bi-speedometer2 me-2"></i>Admin Dashboard</h1>
+        <p class="text-muted mb-0">@DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm") UTC</p>
     </div>
+    <span class="badge bg-primary-subtle text-primary-emphasis">Overview</span>
+</div>
 
-    <div class="row g-3 mt-1">
-        <div class="col-md-3">
-            <div class="tile">
-                <div class="label">Resolved Today</div>
-                <div class="value">@Model.ResolvedToday</div>
+<div class="app-stat-grid">
+    <div class="app-stat">
+        <div class="label">Open</div>
+        <div class="value">@Model.OpenTickets</div>
+        <div class="hint">All open tickets</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Pending</div>
+        <div class="value">@Model.PendingTickets</div>
+        <div class="hint">Awaiting action</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Critical Open</div>
+        <div class="value text-danger">@Model.CriticalOpen</div>
+        <div class="hint">Needs immediate attention</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Unassigned</div>
+        <div class="value text-warning">@Model.UnassignedTickets</div>
+        <div class="hint">Waiting for an owner</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Resolved Today</div>
+        <div class="value">@Model.ResolvedToday</div>
+        <div class="hint">Closed today</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Closed Today</div>
+        <div class="value">@Model.ClosedToday</div>
+        <div class="hint">Resolved and closed</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Helpdesk Available</div>
+        <div class="value">@Model.AvailableHelpdesk</div>
+        <div class="hint">Staff available now</div>
+    </div>
+    <div class="app-stat">
+        <div class="label">Avg Resolution (hrs)</div>
+        <div class="value">@Model.AvgResolutionTimeHours.ToString("N1")</div>
+        <div class="hint">Mean time to resolve</div>
+    </div>
+</div>
+
+<div class="card card-hover mt-1">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h2 class="h5 mb-1">Quick actions</h2>
+                <p class="text-muted mb-0">Move between the helpdesk workspace and reporting.</p>
             </div>
-        </div>
-        <div class="col-md-3">
-            <div class="tile">
-                <div class="label">Closed Today</div>
-                <div class="value">@Model.ClosedToday</div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="tile">
-                <div class="label">Helpdesk Available</div>
-                <div class="value">@Model.AvailableHelpdesk</div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="tile">
-                <div class="label">Avg Resolution (hrs)</div>
-                <div class="value">@Model.AvgResolutionTimeHours.ToString("N1")</div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" asp-controller="Ticket" asp-action="CreateTicket">
+                    <i class="bi bi-plus-lg me-1"></i>New ticket
+                </a>
+                <a class="btn btn-outline-secondary" asp-controller="Ticket" asp-action="TicketIndex">
+                    <i class="bi bi-inbox me-1"></i>My tickets
+                </a>
+                <a class="btn btn-outline-secondary" asp-controller="Chart" asp-action="Status">
+                    <i class="bi bi-bar-chart me-1"></i>Analytics
+                </a>
             </div>
         </div>
     </div>
