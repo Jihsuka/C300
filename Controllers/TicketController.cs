@@ -89,7 +89,7 @@ public class TicketController : Controller
     [Authorize]
     public IActionResult Create()
     {
-        return View();
+        return RedirectToAction("CreateTicket");
     }
     #endregion
 
@@ -98,59 +98,7 @@ public class TicketController : Controller
     [HttpPost]
     public IActionResult Create(TicketModel ticket)
     {
-        ModelState.Remove("Condition");
-        ModelState.Remove("Solution");
-        ModelState.Remove("Submission");
-        ModelState.Remove("Assigned");
-
-        if (!ModelState.IsValid)
-        {
-            foreach (var error in ModelState.Values.SelectMany(v => v.Errors))
-            {
-                TempData["Message"] += error.ErrorMessage + " ";
-            }
-            TempData["MsgType"] = "danger";
-            return View("Create");
-        }
-
-        string userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
-
-        string assignedHelpdeskId = GetAvailableHelpdesk();
-
-        string insert = @"INSERT INTO Ticket(Title, Reason, Category, Threat, Condition, Submission, DateTime, Assigned) VALUES
-                          ('{0}', '{1}', '{2}', '{3}', 'Submit', '{4}', '{5:yyyy-MM-dd HH:mm:ss}', '{6}')";
-        int res = DBUtl.ExecSQL(insert, ticket.Title, ticket.Reason, ticket.Category,
-                                ticket.Threat, userId, DateTime.Now, assignedHelpdeskId);
-        if (res == 1)
-        {
-            TempData["Message"] = "Ticket Created";
-            TempData["MsgType"] = "success";
-
-            try
-            {
-                var email = GetUserEmail(userId);
-                if (!string.IsNullOrEmpty(email))
-                {
-                    var subject = "[IT Helpdesk] Ticket Created";
-                    var body = "<h2>Hi,</h2>" +
-                               "<p>Your ticket <strong>" + System.Net.WebUtility.HtmlEncode(ticket.Title) + "</strong> has been submitted successfully.</p>" +
-                               "<p>We will notify you when it is updated.</p>" +
-                               "<p>— IT Helpdesk</p>";
-
-                    SendTicketConfirmationEmail(email, subject, body);
-                }
-            }
-            catch
-            {
-                // Email confirmation is best-effort only
-            }
-        }
-        else
-        {
-            TempData["Message"] = DBUtl.DB_Message;
-            TempData["MsgType"] = "danger";
-        }
-        return RedirectToAction("Index");
+        return RedirectToAction("CreateTicket");
     }
     #endregion
 
@@ -158,24 +106,14 @@ public class TicketController : Controller
     [Authorize(Roles = "admin, helpdesk")]
     public IActionResult Update(string id)
     {
-        string sql = @"SELECT PID, Title, Reason, Category, Threat, Condition, Submission, Solution, Assigned FROM Ticket WHERE PID='{0}'";
-        List<TicketModel> list = DBUtl.GetList<TicketModel>(sql, id);
-        if (list.Count == 1)
+        if (int.TryParse(id, out var ticketId))
         {
-            if (list[0].Condition == "Close")
-            {
-                TempData["Message"] = "Unable to update a closed ticket";
-                TempData["MsgType"] = "danger";
-                return RedirectToAction("Index");
-            }
-            return View(list[0]);
+            return RedirectToAction("TicketDetail", new { id = ticketId });
         }
-        else
-        {
-            TempData["Message"] = "Ticket not found";
-            TempData["MsgType"] = "warning";
-            return RedirectToAction("Index");
-        }
+
+        TempData["Message"] = "Ticket not found";
+        TempData["MsgType"] = "warning";
+        return RedirectToAction("TicketIndex");
     }
     #endregion
 
@@ -184,73 +122,38 @@ public class TicketController : Controller
     [HttpPost]
     public IActionResult Update(TicketModel ticket)
     {
-        ModelState.Remove("Submission");
-
-        if (!ModelState.IsValid)
+        if (ticket.PID > 0)
         {
-            TempData["Message"] = "Invalid Input";
-            TempData["MsgType"] = "warning";
-            string fetchSql = @"SELECT PID, Title, Reason, Category, Threat, Condition, Submission, Solution, Assigned FROM Ticket WHERE PID='{0}'";
-            List<TicketModel> current = DBUtl.GetList<TicketModel>(fetchSql, ticket.PID.ToString());
-            return View(current.Count == 1 ? current[0] : ticket);
+            return RedirectToAction("TicketDetail", new { id = ticket.PID });
         }
 
-        string update = @"UPDATE Ticket SET Title='{1}', Reason='{2}', Category='{3}', 
-                          Threat='{4}', Condition='{5}', Submission='{6}', Solution='{7}' WHERE PID={0}";
-        int res = DBUtl.ExecSQL(update, ticket.PID, ticket.Title, ticket.Reason,
-                                ticket.Category, ticket.Threat, ticket.Condition,
-                                ticket.Submission, ticket.Solution);
-        if (res == 1)
-        {
-            TempData["Message"] = "Ticket Updated";
-            TempData["MsgType"] = "success";
-
-            if (ticket.Condition == "Close" && !string.IsNullOrEmpty(ticket.Assigned))
-            {
-                DBUtl.ExecSQL("UPDATE ITuser SET IsAvailable='1' WHERE UserId='{0}'", ticket.Assigned);
-            }
-        }
-        else
-        {
-            TempData["Message"] = DBUtl.DB_Message;
-            TempData["MsgType"] = "danger";
-        }
-        return RedirectToAction("Index");
+        TempData["Message"] = "Ticket not found";
+        TempData["MsgType"] = "warning";
+        return RedirectToAction("TicketIndex");
     }
     #endregion
 
     #region Delete ticket
     [Authorize(Roles = "admin, helpdesk")]
-    public IActionResult Delete(int id)
+    public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
-        DataTable ds = DBUtl.GetTable("SELECT * FROM Ticket WHERE Pid={0}", id);
-        if (ds.Rows.Count != 1)
+        var ticket = await _tickets.GetByIdAsync(id, ct);
+        if (ticket is null)
         {
             TempData["Message"] = "Ticket does not exist";
             TempData["MsgType"] = "warning";
         }
+        else if (await _tickets.DeleteAsync(id, ct))
+        {
+            TempData["Message"] = "Ticket Deleted";
+            TempData["MsgType"] = "success";
+        }
         else
         {
-            string assignedTo = ds.Rows[0]["Assigned"]?.ToString() ?? "";
-            string condition = ds.Rows[0]["Condition"]?.ToString() ?? "";
-            if (!string.IsNullOrEmpty(assignedTo) && condition != "Close")
-            {
-                DBUtl.ExecSQL("UPDATE ITuser SET IsAvailable='1' WHERE UserId='{0}'", assignedTo);
-            }
-
-            int res = DBUtl.ExecSQL("DELETE FROM Ticket WHERE Pid={0}", id);
-            if (res == 1)
-            {
-                TempData["Message"] = "Ticket Deleted";
-                TempData["MsgType"] = "success";
-            }
-            else
-            {
-                TempData["Message"] = DBUtl.DB_Message;
-                TempData["MsgType"] = "danger";
-            }
+            TempData["Message"] = "Ticket could not be deleted";
+            TempData["MsgType"] = "danger";
         }
-        return RedirectToAction("Index");
+        return RedirectToAction("TicketIndex");
     }
     #endregion
 
@@ -266,9 +169,8 @@ public class TicketController : Controller
     [Authorize]
     public IActionResult Solution(int id)
     {
-        List<TicketModel> list = DBUtl.GetList<TicketModel>(
-            "SELECT PID, Title, Reason, Category, Threat, Condition, Submission, Assigned, Solution FROM Ticket WHERE PID={0}", id);
-        return View(list);
+        if (id <= 0) return NotFound();
+        return RedirectToAction("TicketDetail", new { id });
     }
     #endregion
 
@@ -276,19 +178,14 @@ public class TicketController : Controller
     [Authorize(Roles = "admin, helpdesk")]
     public IActionResult SolutionUpdate(string id)
     {
-        string sql = "SELECT * FROM Ticket WHERE PID='{0}'";
-        List<TicketModel> list = DBUtl.GetList<TicketModel>(sql, id);
-        if (list.Count == 1)
+        if (int.TryParse(id, out var ticketId))
         {
-            TempData["pid"] = id;
-            return View(list[0]);
+            return RedirectToAction("TicketDetail", new { id = ticketId });
         }
-        else
-        {
-            TempData["Message"] = "Solution not found";
-            TempData["MsgType"] = "warning";
-            return RedirectToAction("Index");
-        }
+
+        TempData["Message"] = "Solution not found";
+        TempData["MsgType"] = "warning";
+        return RedirectToAction("TicketIndex");
     }
     #endregion
 

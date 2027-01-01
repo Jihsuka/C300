@@ -287,7 +287,7 @@ public class AccountController : Controller
     [AllowAnonymous]
     public ActionResult SendRequestLink()
     {
-        return View();
+        return RedirectToAction("ForgotPassword");
     }
     #endregion
 
@@ -296,45 +296,7 @@ public class AccountController : Controller
     [HttpPost]
     public ActionResult SendRequestLink(UserModel model)
     {
-        ModelState.Remove("UserId");
-        ModelState.Remove("UserPw");
-        ModelState.Remove("UserPw2");
-        ModelState.Remove("MobileNo");
-        ModelState.Remove("UserRole");
-        ModelState.Remove("School");
-
-        if (!ModelState.IsValid)
-        {
-            TempData["Message"] = "Please enter a valid email.";
-            TempData["MsgType"] = "warning";
-            return View(model);
-        }
-
-        DataTable dt = DBUtl.GetTable("SELECT * FROM ITuser WHERE Email='{0}'", model.Email);
-        if (dt.Rows.Count == 0)
-        {
-            TempData["Message"] = "Email not found in the database.";
-            TempData["MsgType"] = "warning";
-            return View(model);
-        }
-
-        string template = @"<h2>Dear User,</h2><br/>
-                        <h1 style='color:red;'>Here is your password reset link</h1><br/>
-                        <a href='http://localhost:19011/Account/ResetPassword'>Reset Password Link</a><br/>";
-        string title = "Password Reset Request";
-        string message = template;
-        string result;
-        if (EmailUtl.SendEmail(model.Email, title, message, out result))
-        {
-            TempData["Message"] = "Password reset link sent. Check your email.";
-            TempData["MsgType"] = "success";
-        }
-        else
-        {
-            TempData["Message"] = result;
-            TempData["MsgType"] = "warning";
-        }
-        return RedirectToAction("Login");
+        return RedirectToAction("ForgotPassword");
     }
     #endregion
 
@@ -342,7 +304,7 @@ public class AccountController : Controller
     [AllowAnonymous]
     public ActionResult ResetPassword()
     {
-        return View();
+        return RedirectToAction("ForgotPassword");
     }
     #endregion
 
@@ -351,56 +313,7 @@ public class AccountController : Controller
     [HttpPost]
     public ActionResult ResetPassword(UserModel model)
     {
-        ModelState.Remove("UserId");
-        ModelState.Remove("UserRole");
-        ModelState.Remove("MobileNo");
-        ModelState.Remove("School");
-
-        if (!ModelState.IsValid)
-        {
-            TempData["Message"] = "Invalid input.";
-            TempData["MsgType"] = "warning";
-            return View(model);
-        }
-
-        DataTable dt = DBUtl.GetTable("SELECT * FROM ITuser WHERE Email='{0}'", model.Email);
-        if (dt.Rows.Count == 0)
-        {
-            TempData["Message"] = "Email not found.";
-            TempData["MsgType"] = "danger";
-            return View(model);
-        }
-
-        string userId = dt.Rows[0]["UserId"].ToString()!;
-        string update = @"UPDATE ITuser SET UserPw = HASHBYTES('SHA1','{0}') WHERE Email = '{1}'";
-        int res = DBUtl.ExecSQL(update, model.UserPw, model.Email);
-
-        if (res == 1)
-        {
-            string template = @"<h2>Dear {0},</h2><br/>
-                            <h1 style='color:red;'>Your Password Has Been Reset</h1><br/>
-                            Your new password is <b style='background-color:yellow;'>{1}</b>.";
-            string title = "Password Reset Successfully";
-            string message = String.Format(template, userId, model.UserPw);
-            string result;
-            if (EmailUtl.SendEmail(model.Email, title, message, out result))
-            {
-                TempData["Message"] = "Password Reset Successfully";
-                TempData["MsgType"] = "success";
-            }
-            else
-            {
-                TempData["Message"] = "Password reset but email notification failed: " + result;
-                TempData["MsgType"] = "warning";
-            }
-            return View("UserLogin");
-        }
-        else
-        {
-            TempData["Message"] = DBUtl.DB_Message;
-            TempData["MsgType"] = "danger";
-        }
-        return RedirectToAction("ResetPassword");
+        return RedirectToAction("ForgotPassword");
     }
     #endregion
 

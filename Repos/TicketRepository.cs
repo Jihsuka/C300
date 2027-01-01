@@ -199,6 +199,11 @@ public class TicketRepository
             cancellationToken) == 1;
     }
 
+    public async Task<bool> DeleteAsync(int ticketId, CancellationToken ct = default)
+    {
+        return await Db.ExecuteAsync("DELETE FROM Ticket WHERE Pid = @Id", new { Id = ticketId }, ct) == 1;
+    }
+
     public async Task<bool> DeleteSavedViewAsync(string userId, int savedViewId, CancellationToken cancellationToken = default)
     {
         return await Db.ExecuteAsync(
