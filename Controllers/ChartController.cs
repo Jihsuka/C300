@@ -25,18 +25,19 @@ public class ChartController : Controller
         ViewData["Data"] = data.Select(x => x.Value).ToArray();
         ViewData["Colors"] = data.Select(x => x.Color).ToArray();
         ViewData["Legend"] = "Tickets by status";
-        ViewData["Chart"] = "pie";
-        ViewData["Title"] = "Status";
-        ViewData["ShowLegend"] = "true";
-        return View("Summary");
+                ViewData["Chart"] = "bar";
+                ViewData["Title"] = "Status";
+                ViewData["ShowLegend"] = "false";
+                return View("Summary");
     }
     #endregion
 
     #region Category chart
     [Authorize(Roles = "admin, helpdesk")]
     public async Task<IActionResult> Category(string interval, CancellationToken ct)
-    {
-        var data = await _tickets.GetCategoryDistributionAsync(interval, ct);
+        {
+            ViewData["SelectedInterval"] = interval;
+            var data = await _tickets.GetCategoryDistributionAsync(interval, ct);
         ViewData["Labels"] = data.Select(x => x.Label).ToArray();
         ViewData["Data"] = data.Select(x => x.Value).ToArray();
         ViewData["Colors"] = data.Select(x => x.Color).ToArray();

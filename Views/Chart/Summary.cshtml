@@ -1,6 +1,23 @@
 ﻿@{
     Layout = "_Layout";
     var selectedInterval = ViewData["SelectedInterval"]?.ToString() ?? "Default";
+    var labels = ViewData["Labels"] as string[] ?? Array.Empty<string>();
+    var values = ViewData["Data"] as int[] ?? Array.Empty<int>();
+    var colors = ViewData["Colors"] as string[] ?? Array.Empty<string>();
+    var total = values.Sum();
+    var max = values.Length == 0 ? 0 : values.Max();
+    var maxIndex = values.Length == 0 ? -1 : Array.IndexOf(values, max);
+    var maxLabel = maxIndex >= 0 ? labels[maxIndex] : "—";
+    var shares = values.Select(v => total > 0 ? Math.Round((double)v / total * 100, 1) : 0).ToArray();
+    var period = selectedInterval switch
+    {
+        "Monthly" => "Last 30 days",
+        "Quarterly" => "Last 90 days",
+        "Yearly" => "Last 12 months",
+        _ => "All time"
+    };
+    var chartAction = (ViewData["Title"] as string) == "Status" ? "Status" : "Category";
+    var title = ViewData["Title"] as string ?? "Category";
 }
 
 @section MoreScripts {
@@ -11,40 +28,41 @@
             const canvas = document.getElementById('chart');
             if (!canvas || typeof Chart === 'undefined') return;
 
+            const chartLabels = @Json.Serialize(labels);
+            const chartValues = @Json.Serialize(values);
+            const chartColors = @Json.Serialize(colors);
+
             new Chart(canvas, {
-                type: '@ViewData["Chart"]',
+                type: 'bar',
                 data: {
-                    labels: @Json.Serialize(ViewData["Labels"]),
+                    labels: chartLabels,
                     datasets: [{
                         label: '@ViewData["Legend"]',
-                        data: @Json.Serialize(ViewData["Data"]),
-                        backgroundColor: @Json.Serialize(ViewData["Colors"]),
-                        borderWidth: 1,
-                        borderColor: 'rgba(0, 0, 0, 0.2)',
-                        hoverBorderColor: 'rgba(0, 0, 0, 0.4)',
-                        fill: false
+                        data: chartValues,
+                        backgroundColor: chartColors,
+                        borderRadius: 6,
+                        borderSkipped: false
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
                     plugins: {
-                        legend: {
-                            display: @((ViewData["ShowLegend"] as string) == "true" ? "true" : "false")
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: context => context.parsed.y + ' tickets'
+                            }
                         }
                     },
                     scales: {
                         y: {
                             beginAtZero: true,
-                            ticks: {
-                                stepSize: 1,
-                                color: '#666'
-                            }
+                            ticks: { precision: 0, color: '#475569' },
+                            grid: { color: 'rgba(15, 23, 42, 0.08)' }
                         },
                         x: {
-                            ticks: {
-                                color: '#666'
-                            }
+                            ticks: { color: '#475569', maxRotation: 0, minRotation: 0, autoSkip: false }
                         }
                     }
                 }
@@ -53,30 +71,85 @@
     </script>
 }
 
-<div class="container">
-
-    <div class="card my-3">
+<div class="container py-4">
+    <div class="card chart-page-card">
         <div class="card-body">
-            <h2 class="card-title">@ViewData["Title"]</h2>
-            @if ((ViewData["Title"] as string) == "Status")
-            {
-                <form asp-controller="Chart" asp-action="Status" method="post" class="mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                <div>
+                    <h2 class="card-title h3 mb-1">@title</h2>
+                    <p class="text-muted mb-0">Ticket volume for @period. Change the time range to update the chart and table.</p>
+                </div>
+
+                <form asp-controller="Chart" asp-action="@chartAction" method="post" class="chart-filter">
                     <div class="form-group">
-                        <label for="interval">Select an Option below:</label>
-                        <select id="interval" name="interval" class="form-control" onchange="this.form.submit()" required>
-                            <option value="Default" selected="@(selectedInterval == "Default")">Default</option>
-                            <option value="Monthly" selected="@(selectedInterval == "Monthly")">Monthly</option>
-                            <option value="Quarterly" selected="@(selectedInterval == "Quarterly")">Quarterly</option>
-                            <option value="Yearly" selected="@(selectedInterval == "Yearly")">Yearly</option>
+                        <label for="interval" class="form-label small fw-semibold mb-1">Time range</label>
+                        <select id="interval" name="interval" class="form-select">
+                            <option value="Default" selected="@(selectedInterval == "Default")">All time (Default)</option>
+                            <option value="Monthly" selected="@(selectedInterval == "Monthly")">Last 30 days (Monthly)</option>
+                            <option value="Quarterly" selected="@(selectedInterval == "Quarterly")">Last 90 days (Quarterly)</option>
+                            <option value="Yearly" selected="@(selectedInterval == "Yearly")">Last 12 months (Yearly)</option>
                         </select>
                     </div>
-                    <button type="submit" class="btn btn-primary mt-2">Update chart</button>
+                    <button type="submit" class="btn btn-primary">Apply</button>
                 </form>
-            }
-            <div class="chart-container" style="position: relative; height:300px; width:100%;">
-                <canvas id="chart"></canvas>
             </div>
+
+            <div class="chart-summary">
+                <div class="chart-stat">
+                    <span>Total tickets</span>
+                    <strong>@total</strong>
+                </div>
+                <div class="chart-stat">
+                    <span>Largest group</span>
+                    <strong>@maxLabel</strong>
+                    <small>@max tickets</small>
+                </div>
+                <div class="chart-stat">
+                    <span>Reporting period</span>
+                    <strong style="font-size:1.1rem;">@period</strong>
+                </div>
+            </div>
+
+            @if (total == 0)
+            {
+                <div class="alert alert-info mb-0">No tickets in this reporting period. Try a wider time range.</div>
+            }
+            else
+            {
+                <div class="chart-layout">
+                    <div class="chart-box">
+                        <canvas id="chart"></canvas>
+                    </div>
+
+                    <div class="chart-table-wrap">
+                        <table class="table chart-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">@title</th>
+                                    <th scope="col" class="text-end">Tickets</th>
+                                    <th scope="col" class="text-end">Share</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (int i = 0; i < labels.Length; i++)
+                                {
+                                    <tr>
+                                        <td>
+                                            @if (i < colors.Length)
+                                            {
+                                                <span class="chart-dot" style="background:@colors[i]"></span>
+                                            }
+                                            @labels[i]
+                                        </td>
+                                        <td class="text-end">@values[i]</td>
+                                        <td class="text-end">@shares[i]%</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
         </div>
     </div>
-
 </div>

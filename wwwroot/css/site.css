@@ -433,6 +433,115 @@ hr {
     max-width: none;
 }
 
+/* Chart dashboard */
+.chart-page-card {
+    overflow: hidden;
+}
+
+.chart-filter {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.chart-filter .form-group {
+    margin: 0;
+    min-width: 240px;
+}
+
+.chart-filter .form-label {
+    color: var(--app-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.chart-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin: 18px 0 20px;
+}
+
+.chart-stat {
+    padding: 14px 16px;
+    border: 1px solid var(--app-border);
+    border-radius: 14px;
+    background: var(--app-surface-2);
+}
+
+.chart-stat span {
+    display: block;
+    color: var(--app-muted);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.chart-stat strong {
+    display: block;
+    margin-top: 4px;
+    font-size: 1.35rem;
+    line-height: 1.2;
+}
+
+.chart-stat small {
+    color: var(--app-muted);
+}
+
+.chart-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.65fr);
+    gap: 24px;
+    align-items: start;
+}
+
+.chart-box {
+    position: relative;
+    height: 420px;
+    min-width: 0;
+}
+
+.chart-table-wrap {
+    overflow-x: auto;
+}
+
+.chart-table {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+.chart-table th {
+    color: var(--app-muted);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.chart-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 8px;
+    border-radius: 50%;
+    vertical-align: middle;
+}
+
+@media (max-width: 991.98px) {
+    .chart-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .chart-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .chart-box {
+        height: 340px;
+    }
+}
+
 /* Cards, surfaces and typography */
 .card {
     border: 1px solid rgba(226, 232, 240, 0.9);
