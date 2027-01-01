@@ -83,14 +83,13 @@
                 <form asp-controller="Chart" asp-action="@chartAction" method="post" class="chart-filter">
                     <div class="form-group">
                         <label for="interval" class="form-label small fw-semibold mb-1">Time range</label>
-                        <select id="interval" name="interval" class="form-select">
+                        <select id="interval" name="interval" class="form-select" onchange="this.form.submit()">
                             <option value="Default" selected="@(selectedInterval == "Default")">All time (Default)</option>
                             <option value="Monthly" selected="@(selectedInterval == "Monthly")">Last 30 days (Monthly)</option>
                             <option value="Quarterly" selected="@(selectedInterval == "Quarterly")">Last 90 days (Quarterly)</option>
                             <option value="Yearly" selected="@(selectedInterval == "Yearly")">Last 12 months (Yearly)</option>
                         </select>
                     </div>
-                    <button type="submit" class="btn btn-primary">Apply</button>
                 </form>
             </div>
 
