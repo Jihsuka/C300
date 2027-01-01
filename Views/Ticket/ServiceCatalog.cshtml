@@ -1,0 +1,32 @@
+@model List<C300.Models.EnterpriseService>
+@{
+    ViewData["Title"] = "Service catalog";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h3 mb-1">Service catalog</h1>
+        <p class="text-muted mb-0">Start with the service that matches what you need. You can still choose another category on the form.</p>
+    </div>
+    <a asp-action="CreateTicket" class="btn btn-primary">New ticket</a>
+</div>
+
+<div class="row">
+@foreach (var service in Model)
+{
+    <div class="col-md-6 col-lg-4 mb-3">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <h2 class="h5 mb-0">@service.Name</h2>
+                    <span class="badge bg-secondary">@service.Category</span>
+                </div>
+                <p class="text-muted">@service.Description</p>
+                <a asp-action="CreateTicket" asp-route-category="@service.Category" class="btn btn-outline-primary btn-sm">Request this service</a>
+            </div>
+        </div>
+    </div>
+}
+</div>
+
+<p class="small text-muted">Everything else can be reported as “Other” or “Service request”. If you are reporting an outage or an urgent issue, choose the priority that reflects the impact.</p>

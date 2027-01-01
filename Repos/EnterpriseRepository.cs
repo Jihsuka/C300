@@ -5,6 +5,15 @@ namespace C300.Repos;
 
 public class EnterpriseRepository
 {
+    public async Task<List<EnterpriseService>> GetServicesAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = await Db.QueryAsync<dynamic>(
+            @"SELECT Pid, Name, Description, Category, IsActive FROM ServiceCatalog WHERE IsActive ORDER BY Name",
+            new { },
+            cancellationToken);
+        return rows.Select(MapService).ToList();
+    }
+
     public async Task<EnterpriseViewModel> GetAsync(CancellationToken cancellationToken = default)
     {
         var ticketTypes = await Db.QueryAsync<dynamic>(

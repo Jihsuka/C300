@@ -11,8 +11,14 @@
             @Model.Article.Category &middot;
             @(Model.Article.IsPublished ? "Published" : "Draft") &middot;
             Updated @Model.Article.UpdatedAt.ToLocalTime().ToString("g") &middot;
+            Owner @(Model.Article.CreatedByEmail ?? Model.Article.CreatedById) &middot;
+            Expires @(Model.Article.ExpiresOn?.ToLocalTime().ToString("g") ?? "No expiry") &middot;
             @Model.Article.LinkedTicketCount linked tickets
         </p>
+        @if (Model.Article.ExpiresOn.HasValue && Model.Article.ExpiresOn.Value.Date < DateTime.UtcNow.Date)
+        {
+            <div class="alert alert-warning">This article has expired. Contact the helpdesk if the information is still needed.</div>
+        }
         <div class="card mb-3">
             <div class="card-body" style="white-space: pre-line;">@Model.Article.Body</div>
         </div>
@@ -33,6 +39,51 @@
                         <td><a asp-action="TicketDetail" asp-route-id="@link.TicketId">#@link.TicketId</a></td>
                         <td>@link.TicketTitle</td>
                         <td>@link.TicketStatus</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+
+        <h2 class="h5">Was this article helpful?</h2>
+        <form asp-action="KnowledgeFeedback" method="post" class="row g-2 mb-3">
+            <input type="hidden" name="ArticleId" value="@Model.Article.Pid" />
+            <div class="col-auto">
+                <label class="form-label">Rating</label>
+                <select name="Rating" class="form-select">
+                    <option value="1">1 - Not helpful</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5 - Very helpful</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">Comment (optional)</label>
+                <input name="Comment" class="form-control" />
+            </div>
+            <div class="col-auto d-flex align-items-end">
+                <button type="submit" class="btn btn-outline-primary">Submit feedback</button>
+            </div>
+        </form>
+
+        <h2 class="h5">Feedback</h2>
+        @if (Model.Feedback.Count == 0)
+        {
+            <p class="text-muted">No feedback yet.</p>
+        }
+        else
+        {
+            <table class="table table-sm align-middle">
+                <thead><tr><th>Rating</th><th>Comment</th><th>Ticket</th><th>Date</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.Feedback)
+                {
+                    <tr>
+                        <td>@item.Rating / 5</td>
+                        <td>@item.Comment</td>
+                        <td>@(item.TicketId is null ? "-" : $"#@item.TicketId")</td>
+                        <td>@item.CreatedAt.ToLocalTime().ToString("g")</td>
                     </tr>
                 }
                 </tbody>

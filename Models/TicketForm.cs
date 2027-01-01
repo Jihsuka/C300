@@ -54,4 +54,6 @@ public class TicketForm
     [Display(Name = "Additional notes")]
     [StringLength(1000)]
     public string? Notes { get; set; }
+
+    public List<KnowledgeArticle> Suggestions { get; set; } = new();
 }

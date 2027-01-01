@@ -10,4 +10,5 @@ public class CsatSurvey
     public DateTime? SubmittedAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? SentAt { get; set; }
+    public bool? WasResolved { get; set; }
 }

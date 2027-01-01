@@ -7,6 +7,22 @@
 <div class="row justify-content-center">
     <div class="col-md-9">
         <h1 class="h3 mb-3">New Ticket</h1>
+        <p class="text-muted">Choose a service first if you are not sure which category fits. Include your device, course/class, room and any error message; attach a screenshot if you can.</p>
+        <a asp-action="ServiceCatalog" class="btn btn-outline-secondary btn-sm mb-3">Browse service catalog</a>
+        @if (Model.Suggestions.Count > 0)
+        {
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h5">Suggested articles</h2>
+                    <ul class="mb-0">
+                    @foreach (var suggestion in Model.Suggestions)
+                    {
+                        <li><a asp-controller="Ticket" asp-action="KnowledgeDetail" asp-route-id="@suggestion.Pid">@suggestion.Title</a> <span class="text-muted">(@suggestion.Category)</span></li>
+                    }
+                    </ul>
+                </div>
+            </div>
+        }
         <form asp-action="CreateTicket" method="post" enctype="multipart/form-data">
             <div asp-validation-summary="All" class="text-danger"></div>
 
@@ -65,8 +81,8 @@
             </div>
             <div class="mb-3">
                 <label asp-for="CustomFieldsText" class="form-label"></label>
-                <textarea asp-for="CustomFieldsText" class="form-control" rows="3" placeholder="Department: Library&#10;Cost centre: CC-100"></textarea>
-                <div class="form-text">One Key: Value pair per line.</div>
+                <textarea asp-for="CustomFieldsText" class="form-control" rows="3" placeholder="Device: Latitude 5540&#10;Course: ICT101&#10;Room: Lab 2.04"></textarea>
+                <div class="form-text">Use Key: Value lines for device, course/class, room or other context. One pair per line.</div>
             </div>
 
             <div class="mb-3">

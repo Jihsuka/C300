@@ -1,0 +1,36 @@
+@model C300.Models.TicketStatusViewModel
+@{
+    ViewData["Title"] = "Ticket status";
+}
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-body">
+                <p class="text-muted mb-1">Secure status link</p>
+                <h1 class="h3 mb-3">Ticket #@Model.TicketId</h1>
+
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <span class="badge bg-info text-dark">@Model.Status</span>
+                    <span class="badge bg-secondary">@Model.Priority</span>
+                    <span class="badge bg-light text-dark">@Model.Category</span>
+                </div>
+
+                <dl class="row mb-3">
+                    <dt class="col-sm-4">Submitted</dt>
+                    <dd class="col-sm-8">@Model.SubmittedAt.ToLocalTime().ToString("g")</dd>
+                    <dt class="col-sm-4">Last updated</dt>
+                    <dd class="col-sm-8">@Model.LastUpdatedAt.ToLocalTime().ToString("g")</dd>
+                    @if (Model.ResolvedAt.HasValue)
+                    {
+                        <dt class="col-sm-4">Resolved</dt>
+                        <dd class="col-sm-8">@Model.ResolvedAt.Value.ToLocalTime().ToString("g")</dd>
+                    }
+                </dl>
+
+                <p class="mb-3">This link shows status only. Sign in to view the full ticket, comments and attachments.</p>
+                <a href="/Account/Login" class="btn btn-primary">Sign in to view details</a>
+            </div>
+        </div>
+    </div>
+</div>

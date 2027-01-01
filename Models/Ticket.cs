@@ -19,6 +19,7 @@ public class Ticket
     public string Location { get; set; } = string.Empty;
     public string? AssetTag { get; set; }
     public string? CiId { get; set; }
+    public string? ShareToken { get; set; }
     public int? DuplicateOfId { get; set; }
     public List<CustomFieldValue> CustomFields { get; set; } = new();
     [Required] public TicketStatus Status { get; set; } = TicketStatus.Submitted;

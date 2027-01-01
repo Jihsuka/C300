@@ -223,6 +223,25 @@ public class TicketRepository
         Search = Convert.ToString(row.search)
     };
 
+    public async Task<Ticket?> GetByShareTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return null;
+        var id = await Db.ExecuteScalarAsync<int?>(
+            "SELECT Pid FROM Ticket WHERE SHARETOKEN = @Token",
+            new { Token = token },
+            cancellationToken);
+        return id is null ? null : await GetByIdAsync(id.Value, cancellationToken);
+    }
+
+    public async Task<bool> SetShareTokenAsync(int ticketId, string token, CancellationToken cancellationToken = default)
+    {
+        if (ticketId <= 0 || string.IsNullOrWhiteSpace(token)) return false;
+        return await Db.ExecuteAsync(
+            "UPDATE Ticket SET SHARETOKEN = @Token, LASTUPDATEDAT = NOW() WHERE Pid = @Id AND (SHARETOKEN IS NULL OR SHARETOKEN = @Token)",
+            new { Token = token, Id = ticketId },
+            cancellationToken) == 1;
+    }
+
     public async Task<Ticket> CreateAsync(Ticket ticket, CancellationToken cancellationToken = default)
     {
         ticket.Status = TicketStatus.Submitted;
@@ -231,14 +250,15 @@ public class TicketRepository
         ticket.Solution = null;
         ticket.ResolvedAt = null;
         ticket.ClosedAt = null;
+        ticket.ShareToken = string.IsNullOrWhiteSpace(ticket.ShareToken) ? Guid.NewGuid().ToString("N") : ticket.ShareToken;
 
         return await Db.ExecuteInTransactionAsync(async (conn, tx, token) =>
         {
             var inserted = await conn.QueryFirstOrDefaultAsync<dynamic>(
                 @"INSERT INTO Ticket
-                    (Title, Description, CATEGORY, PRIORITY, STATUS, IMPACT, URGENCY, LOCATION, ASSETTAG, CIID, DUPLICATEOF, CUSTOMFIELDS, SUBMITTEDBYID, SUBMITTEDAT, ASSIGNEDTO, SOLUTION, RESOLVEDAT, CLOSEDAT, LASTUPDATEDAT)
+                    (Title, Description, CATEGORY, PRIORITY, STATUS, IMPACT, URGENCY, LOCATION, ASSETTAG, CIID, DUPLICATEOF, CUSTOMFIELDS, SUBMITTEDBYID, SUBMITTEDAT, ASSIGNEDTO, SOLUTION, RESOLVEDAT, CLOSEDAT, LASTUPDATEDAT, SHARETOKEN)
                   VALUES
-                    (@Title, @Description, @Category, @Priority, @Status, @Impact, @Urgency, @Location, @AssetTag, @CiId, @DuplicateOfId, @CustomFields, @SubmittedById, @SubmittedAt, @AssignedHelpdeskId, @Solution, NULL, NULL, @LastUpdatedAt)
+                    (@Title, @Description, @Category, @Priority, @Status, @Impact, @Urgency, @Location, @AssetTag, @CiId, @DuplicateOfId, @CustomFields, @SubmittedById, @SubmittedAt, @AssignedHelpdeskId, @Solution, NULL, NULL, @LastUpdatedAt, @ShareToken)
                   RETURNING Pid, SUBMITTEDAT, LASTUPDATEDAT",
                 new
                 {
@@ -258,7 +278,8 @@ public class TicketRepository
                     SubmittedAt = ticket.SubmittedAt,
                     AssignedHelpdeskId = string.IsNullOrWhiteSpace(ticket.AssignedHelpdeskId) ? null : ticket.AssignedHelpdeskId,
                     Solution = (string?)null,
-                    LastUpdatedAt = ticket.LastUpdatedAt
+                    LastUpdatedAt = ticket.LastUpdatedAt,
+                    ShareToken = ticket.ShareToken
                 },
                 tx);
 
@@ -1307,6 +1328,7 @@ public class TicketRepository
         ResolvedAt = (DateTime?)row.resolvedat,
         ClosedAt = (DateTime?)row.closedat,
         LastUpdatedAt = (DateTime)row.lastupdatedat,
+        ShareToken = Convert.ToString(row.sharetoken),
         SubmittedByName = Convert.ToString(row.submittedbyname),
         AssignedHelpdeskName = Convert.ToString(row.assignedhelpdeskname),
         CommentCount = Convert.ToInt32(row.commentcount ?? 0),

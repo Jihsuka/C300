@@ -8,7 +8,7 @@ public class CsatSurveyRepository
     public async Task<CsatSurvey> GetOrCreateByTicketAsync(int ticketId, CancellationToken cancellationToken = default)
     {
         var row = await Db.QueryFirstOrDefaultAsync<dynamic>(
-            @"SELECT Pid, TicketId, Token, Score, Comment, SubmittedAt, CreatedAt, SentAt
+            @"SELECT Pid, TicketId, Token, Score, Comment, WasResolved, SubmittedAt, CreatedAt, SentAt
               FROM CsatSurvey WHERE TicketId = @TicketId",
             new { TicketId = ticketId },
             cancellationToken);
@@ -28,7 +28,7 @@ public class CsatSurveyRepository
     public async Task<CsatSurvey?> GetByTicketIdAsync(int ticketId, CancellationToken cancellationToken = default)
     {
         var row = await Db.QueryFirstOrDefaultAsync<dynamic>(
-            @"SELECT Pid, TicketId, Token, Score, Comment, SubmittedAt, CreatedAt, SentAt
+            @"SELECT Pid, TicketId, Token, Score, Comment, WasResolved, SubmittedAt, CreatedAt, SentAt
               FROM CsatSurvey WHERE TicketId = @TicketId",
             new { TicketId = ticketId },
             cancellationToken);
@@ -39,22 +39,23 @@ public class CsatSurveyRepository
     {
         if (string.IsNullOrWhiteSpace(token)) return null;
         var row = await Db.QueryFirstOrDefaultAsync<dynamic>(
-            @"SELECT Pid, TicketId, Token, Score, Comment, SubmittedAt, CreatedAt, SentAt
+            @"SELECT Pid, TicketId, Token, Score, Comment, WasResolved, SubmittedAt, CreatedAt, SentAt
               FROM CsatSurvey WHERE Token = @Token",
             new { Token = token },
             cancellationToken);
         return row is null ? null : Map(row);
     }
 
-    public async Task<bool> SubmitAsync(string token, int? score, string? comment, CancellationToken cancellationToken = default)
+    public async Task<bool> SubmitAsync(string token, int? score, bool? wasResolved, string? comment, bool skip, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(token) || score is null || score < 1 || score > 5) return false;
+        if (string.IsNullOrWhiteSpace(token)) return false;
+        if (!skip && (score is null || score < 1 || score > 5)) return false;
 
         return await Db.ExecuteAsync(
             @"UPDATE CsatSurvey
-              SET Score = @Score, Comment = @Comment, SubmittedAt = NOW()
+              SET Score = @Score, WasResolved = @WasResolved, Comment = @Comment, SubmittedAt = NOW()
               WHERE Token = @Token AND SubmittedAt IS NULL",
-            new { Token = token, Score = score, Comment = comment },
+            new { Token = token, Score = score, WasResolved = wasResolved, Comment = comment },
             cancellationToken) == 1;
     }
 
@@ -70,15 +71,19 @@ public class CsatSurveyRepository
     {
         var summary = await Db.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT COUNT(*)::int AS Total,
-                     COUNT(Score)::int AS Submitted,
-                     ROUND(AVG(Score)::numeric, 2) AS Average,
-                     (COUNT(*) - COUNT(Score))::int AS Pending
+                     COUNT(SubmittedAt)::int AS Submitted,
+                     COUNT(Score)::int AS Rated,
+                     (COUNT(*) - COUNT(SubmittedAt))::int AS Pending,
+                     (COUNT(SubmittedAt) - COUNT(Score))::int AS Skipped,
+                     COUNT(*) FILTER (WHERE Score >= 4)::int AS Positive,
+                     ROUND(100.0 * COUNT(*) FILTER (WHERE Score >= 4) / NULLIF(COUNT(Score), 0), 1) AS PositivePct,
+                     ROUND(AVG(Score)::numeric, 2) AS Average
               FROM CsatSurvey",
             new { },
             cancellationToken);
 
         var rows = await Db.QueryAsync<dynamic>(
-            @"SELECT s.TicketId, t.Title AS TicketTitle, s.Score, s.Comment, s.SubmittedAt
+            @"SELECT s.TicketId, t.Title AS TicketTitle, s.Score, s.Comment, s.WasResolved, s.SubmittedAt
               FROM CsatSurvey s
               JOIN ticket t ON t.pid = s.TicketId
               ORDER BY s.SubmittedAt DESC NULLS LAST, s.Pid DESC
@@ -90,6 +95,10 @@ public class CsatSurveyRepository
         {
             TotalSurveys = Convert.ToInt32(summary.total ?? 0),
             SubmittedCount = Convert.ToInt32(summary.submitted ?? 0),
+            RatedCount = Convert.ToInt32(summary.rated ?? 0),
+            SkippedCount = Convert.ToInt32(summary.skipped ?? 0),
+            PositiveCount = Convert.ToInt32(summary.positive ?? 0),
+            PositivePercentage = summary.positivepct is null or DBNull ? null : Convert.ToDouble(summary.positivepct),
             AverageScore = summary.average is null or DBNull ? null : Convert.ToDouble(summary.average),
             PendingCount = Convert.ToInt32(summary.pending ?? 0),
             Recent = rows.Select(row => new RecentCsat
@@ -98,6 +107,7 @@ public class CsatSurveyRepository
                 TicketTitle = Convert.ToString(row.tickettitle) ?? string.Empty,
                 Score = row.score is null or DBNull ? null : Convert.ToInt32(row.score),
                 Comment = Convert.ToString(row.comment),
+                WasResolved = row.wasresolved is null or DBNull ? null : Convert.ToBoolean(row.wasresolved),
                 SubmittedAt = row.submittedat is null or DBNull ? null : (DateTime)row.submittedat
             }).ToList()
         };
@@ -114,6 +124,7 @@ public class CsatSurveyRepository
         Comment = Convert.ToString(row.comment),
         SubmittedAt = row.submittedat is null or DBNull ? null : (DateTime)row.submittedat,
         CreatedAt = (DateTime)row.createdat,
-        SentAt = row.sentat is null or DBNull ? null : (DateTime)row.sentat
+        SentAt = row.sentat is null or DBNull ? null : (DateTime)row.sentat,
+        WasResolved = row.wasresolved is null or DBNull ? null : Convert.ToBoolean(row.wasresolved)
     };
 }

@@ -8,7 +8,10 @@
 
         <div class="d-flex justify-content-between align-items-center">
             <h1 class="h3">My Tickets</h1>
-            <a asp-action="CreateTicket" class="btn btn-primary">New Ticket</a>
+            <div>
+                <a asp-action="ServiceCatalog" class="btn btn-outline-secondary me-2">Service catalog</a>
+                <a asp-action="CreateTicket" class="btn btn-primary">New Ticket</a>
+            </div>
         </div>
 
         <form asp-action="TicketIndex" method="get" class="row g-2 mb-3">

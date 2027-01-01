@@ -1,17 +1,24 @@
 ﻿@model CsatReportViewModel
 @using C300.Models
 @{
-    ViewData["Title"] = "CSAT report";
+    ViewData["Title"] = "Post-resolution feedback";
 }
 
 
-        <h1 class="h3 mb-3">CSAT report</h1>
+        <h1 class="h3 mb-3">Post-resolution feedback</h1>
 
         <div class="row mb-3">
             <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Surveys</div><h3>@Model.TotalSurveys</h3></div></div></div>
             <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Submitted</div><h3>@Model.SubmittedCount</h3></div></div></div>
-            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Average rating</div><h3>@(Model.AverageScore?.ToString("F2") ?? "-")</h3></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Rated</div><h3>@Model.RatedCount</h3></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Skipped</div><h3>@Model.SkippedCount</h3></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Positive (4-5)</div><h3>@Model.PositiveCount</h3><div class="small text-muted">@(Model.PositivePercentage?.ToString("F1") ?? "-")% of rated</div></div></div></div>
             <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Pending</div><h3>@Model.PendingCount</h3></div></div></div>
+        </div>
+        <div class="row mb-3">
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Average rating</div><h3>@(Model.AverageScore?.ToString("F2") ?? "-")</h3></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="text-muted">Response rate</div><h3>@(Model.TotalSurveys == 0 ? "-" : $"{Model.SubmittedCount * 100.0 / Model.TotalSurveys:F1}%")</h3></div></div></div>
+            <div class="col-12"><div class="card"><div class="card-body"><p class="mb-0 text-muted">Lightweight 1–5 feedback after resolution. Skipped surveys count as submitted but are excluded from the average; a skip is not a negative rating. This is not a formal CSAT study.</p></div></div></div>
         </div>
 
         <div class="card">
@@ -24,14 +31,15 @@
                 else
                 {
                     <table class="table table-sm align-middle">
-                        <thead><tr><th>Ticket</th><th>Title</th><th>Rating</th><th>Comment</th><th>Submitted</th></tr></thead>
+                        <thead><tr><th>Ticket</th><th>Title</th><th>Rating</th><th>Resolved?</th><th>Comment</th><th>Submitted</th></tr></thead>
                         <tbody>
                         @foreach (var item in Model.Recent)
                         {
                             <tr>
                                 <td>#@item.TicketId</td>
                                 <td>@item.TicketTitle</td>
-                                <td>@(item.Score?.ToString() ?? "-")</td>
+                                <td>@(item.Score?.ToString() ?? "Skipped")</td>
+                                <td>@(item.WasResolved is null ? "-" : (item.WasResolved.Value ? "Yes" : "No"))</td>
                                 <td>@item.Comment</td>
                                 <td>@(item.SubmittedAt?.ToLocalTime().ToString("g") ?? "Pending")</td>
                             </tr>

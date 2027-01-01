@@ -29,6 +29,7 @@ public class TicketController : Controller
     private readonly CsatSurveyRepository _surveys;
     private readonly AuditLogRepository _audit;
     private readonly OperationsReportRepository _operations;
+    private readonly EnterpriseRepository _enterprise;
     private readonly FileUploadGuard _uploads;
     private readonly IWebHostEnvironment _env;
 
@@ -47,6 +48,7 @@ public class TicketController : Controller
         CsatSurveyRepository surveys,
         AuditLogRepository audit,
         OperationsReportRepository operations,
+        EnterpriseRepository enterprise,
         FileUploadGuard uploads,
         IWebHostEnvironment env)
     {
@@ -64,6 +66,7 @@ public class TicketController : Controller
         _surveys = surveys;
         _audit = audit;
         _operations = operations;
+        _enterprise = enterprise;
         _uploads = uploads;
         _env = env;
     }
@@ -419,9 +422,20 @@ public class TicketController : Controller
 
         [HttpGet]
         [Authorize]
-        public IActionResult CreateTicket()
+        public async Task<IActionResult> CreateTicket(string? category, CancellationToken ct)
         {
-            return View(new TicketForm());
+            var model = new TicketForm();
+            if (Enum.TryParse<CategoryType>(category, ignoreCase: true, out var selected))
+                model.Category = selected;
+            model.Suggestions = await _knowledge.GetSuggestionsAsync(new Ticket { Category = model.Category }, 5, ct);
+            return View(model);
+        }
+
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> ServiceCatalog(CancellationToken ct)
+        {
+            return View(await _enterprise.GetServicesAsync(ct));
         }
 
         [HttpPost]
@@ -555,12 +569,17 @@ public class TicketController : Controller
             if (user is null) return Challenge();
 
             var articles = await _knowledge.GetPublishedAsync(search, category, ct);
+            if (!string.IsNullOrWhiteSpace(search))
+                await _knowledge.LogSearchAsync(search, articles.Count, ct);
+
             return View(new KnowledgeIndexViewModel
             {
                 Articles = articles,
                 Search = search,
                 Category = category,
-                CanManage = CanManage(user)
+                CanManage = CanManage(user),
+                TopSearches = await _knowledge.GetSearchTrendsAsync(ct),
+                NoResultSearches = await _knowledge.GetNoResultSearchesAsync(ct)
             });
         }
 
@@ -576,6 +595,8 @@ public class TicketController : Controller
             {
                 Article = article,
                 LinkedTickets = await _knowledge.GetTicketsForArticleAsync(id, ct),
+                Feedback = await _knowledge.GetFeedbackAsync(id, ct),
+                FeedbackForm = new KnowledgeFeedbackForm { ArticleId = id },
                 CanManage = CanManage(user)
             });
         }
@@ -611,6 +632,7 @@ public class TicketController : Controller
                 Body = form.Body,
                 Category = string.IsNullOrWhiteSpace(form.Category) ? "General" : form.Category.Trim(),
                 IsPublished = form.IsPublished,
+                ExpiresOn = form.ExpiresOn ?? DateTime.UtcNow.AddYears(2),
                 CreatedById = user.UserId,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
@@ -671,6 +693,7 @@ public class TicketController : Controller
             article.Body = form.Body;
             article.Category = string.IsNullOrWhiteSpace(form.Category) ? "General" : form.Category.Trim();
             article.IsPublished = form.IsPublished;
+            article.ExpiresOn = form.ExpiresOn ?? article.ExpiresOn ?? DateTime.UtcNow.AddYears(2);
             article.UpdatedAt = DateTime.UtcNow;
 
             if (!await _knowledge.UpdateAsync(article, ct))
@@ -683,6 +706,42 @@ public class TicketController : Controller
             TempData["Message"] = "Knowledge article updated.";
             TempData["MsgType"] = "success";
             return RedirectToAction("KnowledgeDetail", new { id = article.Pid });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> KnowledgeFeedback(KnowledgeFeedbackForm form, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var article = await _knowledge.GetAsync(form.ArticleId, CanManage(user), ct);
+            if (article is null) return NotFound();
+            if (!article.IsPublished && !CanManage(user)) return Forbid();
+            if (form.Rating < 1 || form.Rating > 5)
+            {
+                TempData["Message"] = "Choose a rating from 1 to 5.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("KnowledgeDetail", new { id = form.ArticleId });
+            }
+
+            var feedback = new KnowledgeFeedback
+            {
+                ArticleId = form.ArticleId,
+                TicketId = form.TicketId is > 0 ? form.TicketId : null,
+                Rating = form.Rating,
+                Comment = string.IsNullOrWhiteSpace(form.Comment) ? null : form.Comment.Trim(),
+                CreatedAt = DateTime.UtcNow
+            };
+            if (!await _knowledge.AddFeedbackAsync(feedback, ct))
+            {
+                TempData["Message"] = "The feedback could not be saved.";
+                TempData["MsgType"] = "warning";
+                return RedirectToAction("KnowledgeDetail", new { id = form.ArticleId });
+            }
+
+            return RedirectToAction("KnowledgeDetail", new { id = form.ArticleId });
         }
 
         [HttpPost]
@@ -803,6 +862,56 @@ public class TicketController : Controller
             return RedirectToAction("TicketDetail", new { id = ticketId });
         }
 
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> GenerateStatusLink(int ticketId, CancellationToken ct)
+        {
+            var user = await GetCurrentUserAsync(ct);
+            if (user is null) return Challenge();
+
+            var ticket = await _tickets.GetByIdAsync(ticketId, ct);
+            if (ticket is null) return NotFound();
+            if (!CanAccess(user, ticket)) return Forbid();
+
+            if (string.IsNullOrWhiteSpace(ticket.ShareToken))
+            {
+                var token = Guid.NewGuid().ToString("N");
+                if (await _tickets.SetShareTokenAsync(ticketId, token, ct))
+                {
+                    await AuditAsync("ticket", ticketId, "StatusLinkCreated", user.UserId, token, ct);
+                    TempData["Message"] = "Secure status link created.";
+                    TempData["MsgType"] = "success";
+                }
+                else
+                {
+                    TempData["Message"] = "The status link could not be created.";
+                    TempData["MsgType"] = "warning";
+                }
+            }
+
+            return RedirectToAction("TicketDetail", new { id = ticketId });
+        }
+
+        [HttpGet]
+        [AllowAnonymous]
+        public async Task<IActionResult> TicketStatusPage(string token, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(token)) return NotFound();
+            var ticket = await _tickets.GetByShareTokenAsync(token, ct);
+            if (ticket is null) return NotFound();
+
+            return View(new TicketStatusViewModel
+            {
+                TicketId = ticket.Pid,
+                Status = ticket.Status,
+                Priority = ticket.Priority,
+                Category = ticket.Category,
+                SubmittedAt = ticket.SubmittedAt,
+                LastUpdatedAt = ticket.LastUpdatedAt,
+                ResolvedAt = ticket.ResolvedAt
+            });
+        }
+
         public async Task<IActionResult> CsatSurvey(string token, CancellationToken ct)
         {
             var survey = await _surveys.GetByTokenAsync(token, ct);
@@ -814,10 +923,13 @@ public class TicketController : Controller
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> CsatSubmit(CsatSurveyForm form, CancellationToken ct)
         {
-            if (form.Score is null || form.Score < 1 || form.Score > 5 || string.IsNullOrWhiteSpace(form.Token))
+            if (string.IsNullOrWhiteSpace(form.Token))
                 return RedirectToAction("CsatSurvey", new { token = form.Token });
 
-            if (!await _surveys.SubmitAsync(form.Token, form.Score, form.Comment, ct))
+            if (!form.Skip && (form.Score is null || form.Score < 1 || form.Score > 5))
+                return RedirectToAction("CsatSurvey", new { token = form.Token });
+
+            if (!await _surveys.SubmitAsync(form.Token, form.Score, form.WasResolved, form.Comment, form.Skip, ct))
                 return RedirectToAction("CsatSurvey", new { token = form.Token });
 
             return RedirectToAction("CsatSurvey", new { token = form.Token });

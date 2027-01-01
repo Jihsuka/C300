@@ -1,7 +1,7 @@
 @model CsatSurvey
 @using C300.Models
 @{
-    ViewData["Title"] = "CSAT survey";
+    ViewData["Title"] = "Post-resolution feedback";
 }
 
 <div class="row justify-content-center">
@@ -9,17 +9,17 @@
         <div class="card">
             <div class="card-body">
                 <h1 class="h3 mb-2">How was your experience?</h1>
-                <p class="text-muted">Ticket #@Model.TicketId</p>
+                <p class="text-muted">Ticket #@Model.TicketId · Post-resolution feedback</p>
 
                 @if (Model.SubmittedAt is null)
                 {
-                    <p>Please rate your support experience from 1 (very dissatisfied) to 5 (very satisfied).</p>
+                    <p>Please rate your support experience from 1 (very dissatisfied) to 5 (very satisfied). You can skip this survey.</p>
                     <form asp-action="CsatSubmit" method="post">
                         <input type="hidden" asp-for="Token" />
                         <div class="mb-3">
-                            <label class="form-label">Rating</label>
-                            <select asp-for="Score" class="form-select" required>
-                                <option value="">Choose a rating</option>
+                            <label class="form-label">Rating (optional)</label>
+                            <select asp-for="Score" class="form-select">
+                                <option value="">Choose a rating (or skip)</option>
                                 <option value="1">1 - Very dissatisfied</option>
                                 <option value="2">2 - Dissatisfied</option>
                                 <option value="3">3 - Neutral</option>
@@ -28,16 +28,37 @@
                             </select>
                         </div>
                         <div class="mb-3">
+                            <label asp-for="WasResolved" class="form-label">Was this resolved? (optional)</label>
+                            <select asp-for="WasResolved" class="form-select">
+                                <option value="">Choose one</option>
+                                <option value="true">Yes</option>
+                                <option value="false">No</option>
+                                <option value="">Not sure</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
                             <label asp-for="Comment" class="form-label">Comments (optional)</label>
                             <textarea asp-for="Comment" class="form-control" rows="3"></textarea>
                         </div>
-                        <button type="submit" class="btn btn-primary">Submit survey</button>
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary">Submit survey</button>
+                            <button type="submit" class="btn btn-outline-secondary" name="Skip" value="true">Skip survey</button>
+                        </div>
                     </form>
                 }
                 else
                 {
                     <div class="alert alert-success">
-                        Thank you. Your rating of @Model.Score has been recorded for ticket #@Model.TicketId.
+                        @(Model.Score is null
+                            ? "Thank you. Your feedback was recorded for ticket #@Model.TicketId."
+                            : $"Thank you. Your rating of {Model.Score} has been recorded for ticket #@Model.TicketId.")
+                        @if (Model.WasResolved.HasValue)
+                        {
+                            <span>
+                                :
+                                @(Model.WasResolved.Value ? "resolved" : "not resolved")
+                            </span>
+                        }
                     </div>
                 }
             </div>

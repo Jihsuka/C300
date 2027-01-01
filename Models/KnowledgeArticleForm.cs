@@ -7,4 +7,5 @@ public class KnowledgeArticleForm
     public string Body { get; set; } = string.Empty;
     public string Category { get; set; } = string.Empty;
     public bool IsPublished { get; set; }
+    public DateTime? ExpiresOn { get; set; }
 }

@@ -27,7 +27,7 @@ public class OperationsReportRepository
 
         var csat = await Db.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT COUNT(*)::int AS Surveys,
-                     COUNT(Score)::int AS Submitted,
+                     COUNT(SubmittedAt)::int AS Submitted,
                      ROUND(AVG(Score)::numeric, 2) AS Average
               FROM CsatSurvey",
             new { },

@@ -73,6 +73,28 @@
             </div>
         </div>
 
+        <div class="card mb-3" id="status-link">
+            <div class="card-body">
+                <h2 class="h5">Secure status link</h2>
+                @if (string.IsNullOrEmpty(ticket.ShareToken))
+                {
+                    <form asp-action="GenerateStatusLink" method="post">
+                        <input type="hidden" name="ticketId" value="@ticket.Pid" />
+                        <button type="submit" class="btn btn-outline-primary">Create status link</button>
+                    </form>
+                    <p class="small text-muted mb-0 mt-2">Create a link you can copy and share with the submitter. It shows status only, without ticket details or comments.</p>
+                }
+                else
+                {
+                    <div class="input-group">
+                        <input class="form-control" readonly value="@Url.Action("TicketStatusPage", "Ticket", new { token = ticket.ShareToken })" />
+                        <button type="button" class="btn btn-outline-secondary" onclick="navigator.clipboard.writeText(this.previousElementSibling.value).then(() => this.textContent = 'Copied')">Copy</button>
+                    </div>
+                    <p class="small text-muted mb-0 mt-2">Anyone with this link can see the status, priority, category and timestamps. It does not expose the description, comments or attachments.</p>
+                }
+            </div>
+        </div>
+
         <div class="card mb-3">
             <div class="card-body">
                 <h2 class="h5">Triage / links</h2>
@@ -269,15 +291,15 @@
                     @if (Model.CsatSurvey is not null)
                     {
                         <hr />
-                        <p class="mb-1"><strong>CSAT:</strong>
+                        <p class="mb-1"><strong>Feedback:</strong>
                             @(Model.CsatSurvey.SubmittedAt is null
-                                ? (Model.CsatSurvey.SentAt is null ? "not sent" : "sent, awaiting response")
-                                : $"submitted — rating {Model.CsatSurvey.Score}")
+                                                        ? (Model.CsatSurvey.SentAt is null ? "not sent" : "sent, awaiting response")
+                                                        : $"submitted — rating {Model.CsatSurvey.Score}{(Model.CsatSurvey.WasResolved is null ? "" : (Model.CsatSurvey.WasResolved.Value ? ", resolved" : ", not resolved"))}")
                         </p>
                         @if (Model.CsatSurvey.SubmittedAt is null && Model.CanManage)
                         {
-                            <form asp-action="SendCsat" asp-route-id="@Model.Ticket.Pid" method="post">
-                                <button type="submit" class="btn btn-outline-secondary btn-sm">Send survey email</button>
+                            <form asp-action="SendCsat" asp-route-ticketId="@Model.Ticket.Pid" method="post">
+                                <button type="submit" class="btn btn-outline-secondary btn-sm">Send feedback email</button>
                             </form>
                         }
                         else if (Model.CsatSurvey.SubmittedAt is not null)
@@ -287,7 +309,7 @@
                     }
                     else if (Model.CanManage)
                     {
-                        <p class="small text-muted mb-0">No CSAT survey yet. Resolving the ticket creates one.</p>
+                        <p class="small text-muted mb-0">No post-resolution feedback yet. Resolving the ticket creates one.</p>
                     }
                 </div>
             </div>
