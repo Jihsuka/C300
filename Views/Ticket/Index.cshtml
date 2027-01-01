@@ -80,10 +80,16 @@
                                         <a asp-controller="Ticket" asp-action="Update" asp-route-id="@row["PID"]">
                                             <i class="fas fa-edit"></i> <!-- Edit icon -->
                                         </a>
-                                        <a asp-controller="Ticket" asp-action="Delete" asp-route-id="@row["PID"]"
-                                           onclick="return confirm('Delete Ticket <@row["Title"]>')">
-                                            <i class="fas fa-trash-alt"></i> <!-- Trash bin icon -->
-                                        </a>
+                                        <form asp-controller="Ticket"
+                                          asp-action="Delete"
+                                          asp-route-id="@row["PID"]"
+                                          method="post"
+                                          class="d-inline"
+                                          onclick="return confirm('Delete Ticket <@row["Title"]>')">
+                                          <button type="submit" class="btn btn-danger btn-sm">
+                                              <i class="fas fa-trash-alt"></i>
+                                          </button>
+                                      </form>
                                     </td>
                                     <td class="text-center">
                                         <a asp-controller="Ticket" asp-action="Solution" asp-route-id="@row["PID"]">

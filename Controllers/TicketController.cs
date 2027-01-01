@@ -135,6 +135,8 @@ public class TicketController : Controller
 
     #region Delete ticket
     [Authorize(Roles = "admin, helpdesk")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id, CancellationToken ct)
     {
         var ticket = await _tickets.GetByIdAsync(id, ct);
@@ -428,7 +430,7 @@ public class TicketController : Controller
         public async Task<IActionResult> CreateTicket(TicketForm form, CancellationToken ct)
         {
             if (!ModelState.IsValid)
-                return View("KnowledgeForm", form);
+                return View("CreateTicket", form);
 
             var user = await GetCurrentUserAsync(ct);
             if (user is null) return Challenge();

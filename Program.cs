@@ -112,11 +112,11 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
 
 app.UseRouting();
+
+app.UseRateLimiter();
 
 app.UseAuthorization();
 

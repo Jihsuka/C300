@@ -70,6 +70,7 @@ public class AccountController : Controller
     #region Login post
     [AllowAnonymous]
     [HttpPost]
+    [ValidateAntiForgeryToken]
     [EnableRateLimiting("login")]
     public async Task<IActionResult> Login(LoginModel user)
     {
@@ -139,6 +140,7 @@ public class AccountController : Controller
     #region User Register post
     [AllowAnonymous]
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> UserRegister(UserModel usr, CancellationToken ct)
         {
             ModelState.Remove("UserRole");
@@ -167,7 +169,7 @@ public class AccountController : Controller
                 MobileNo = usr.MobileNo,
                 NationalId = string.Empty,
                 UserRole = AppRole.User,
-                School = usr.School,
+                School = usr.School.Length <= 5 ? usr.School : "SAS",
                 LastLogin = DateTime.UtcNow,
                 IsAvailable = true,
                 MustChangePassword = false
@@ -214,6 +216,7 @@ public class AccountController : Controller
     #region Staff Register post
     [Authorize(Roles = "admin")]
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> StaffRegister(AdminModel staffmember, CancellationToken ct)
     {
         ModelState.Remove("UserRole");
@@ -362,6 +365,7 @@ public class AccountController : Controller
     #region LOA post
     [Authorize(Roles = "admin, helpdesk")]
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> LOA(LeaveModel user, CancellationToken ct)
     {
         ModelState.Remove("StaffId");
@@ -466,6 +470,7 @@ public class AccountController : Controller
     #region Update LOA post
     [Authorize(Roles = "admin, helpdesk")]
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> UpdateLOA(LeaveModel user, CancellationToken ct)
     {
         ModelState.Remove("StaffId");
@@ -500,6 +505,8 @@ public class AccountController : Controller
 
     #region Delete LOA
     [Authorize(Roles = "admin")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteLOA(int id, CancellationToken ct)
     {
         var leave = await _leave.GetByIdAsync(id, ct);
@@ -526,7 +533,7 @@ public class AccountController : Controller
     [Authorize(Roles = "admin")]
     public IActionResult CreateNotif()
     {
-        return View();
+        return RedirectToAction("CreateNotificationForm");
     }
     #endregion
 
@@ -535,33 +542,7 @@ public class AccountController : Controller
     [HttpPost]
     public IActionResult CreateNotif(AdHocModel adhoc)
     {
-        if (!ModelState.IsValid)
-        {
-            TempData["Message"] = "Invalid Input";
-            TempData["MsgType"] = "warning";
-            return View("CreateNotif");
-        }
-        if (adhoc.NotifDate.Date < DateTime.Today)
-        {
-            TempData["Message"] = "Please enter a date that is today or later";
-            TempData["MsgType"] = "warning";
-            return View("CreateNotif");
-        }
-
-        string insert = @"INSERT INTO Adhoc(Title, NotifDate, NotifDesc) VALUES
-                          ('{0}', '{1:yyyy-MM-dd HH:mm:ss}', '{2}')";
-        int res = DBUtl.ExecSQL(insert, adhoc.Title, DateTime.Now, adhoc.NotifDesc);
-        if (res == 1)
-        {
-            TempData["Message"] = "Notification Created";
-            TempData["MsgType"] = "success";
-        }
-        else
-        {
-            TempData["Message"] = DBUtl.DB_Message;
-            TempData["MsgType"] = "danger";
-        }
-        return RedirectToAction(REDIRECT_ACTN, REDIRECT_CNTR);
+        return RedirectToAction("CreateNotificationForm");
     }
     #endregion
 
@@ -577,6 +558,7 @@ public class AccountController : Controller
         [AllowAnonymous]
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting("login")]
         public async Task<IActionResult> LoginV2(LoginForm form, CancellationToken ct)
         {
             if (!ModelState.IsValid)
