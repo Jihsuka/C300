@@ -111,6 +111,25 @@
                     if (window.matchMedia('(max-width: 991.98px)').matches) setSidebar(false);
                 });
             });
+
+            var nav = document.querySelector('.app-nav-wrap');
+            if (nav) {
+                var scrollKey = 'c300-sidebar-scroll';
+                function saveNavScroll() {
+                    try { sessionStorage.setItem(scrollKey, String(nav.scrollTop)); } catch (e) { }
+                }
+                function restoreNavScroll() {
+                    try {
+                        var saved = Number(sessionStorage.getItem(scrollKey) || 0);
+                        if (saved > 0) nav.scrollTop = saved;
+                    } catch (e) { }
+                }
+                nav.addEventListener('scroll', saveNavScroll, { passive: true });
+                window.addEventListener('beforeunload', saveNavScroll);
+                window.addEventListener('load', restoreNavScroll);
+                window.addEventListener('pageshow', restoreNavScroll);
+                requestAnimationFrame(restoreNavScroll);
+            }
         })();
     </script>
     @RenderSection("BootstrapTableScripts", false)

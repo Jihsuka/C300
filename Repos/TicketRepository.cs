@@ -861,6 +861,8 @@ public class TicketRepository
         {
             "Weekly" => DateTime.UtcNow.AddDays(-7),
             "Monthly" => DateTime.UtcNow.AddDays(-30),
+            "Quarterly" => DateTime.UtcNow.AddDays(-90),
+            "Yearly" => DateTime.UtcNow.AddDays(-365),
             _ => (DateTime?)null
         };
 
@@ -889,6 +891,8 @@ public class TicketRepository
         {
             "Weekly" => DateTime.UtcNow.AddDays(-7),
             "Monthly" => DateTime.UtcNow.AddDays(-30),
+            "Quarterly" => DateTime.UtcNow.AddDays(-90),
+            "Yearly" => DateTime.UtcNow.AddDays(-365),
             _ => (DateTime?)null
         };
 
