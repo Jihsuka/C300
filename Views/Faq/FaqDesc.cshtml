@@ -2,18 +2,28 @@
 
 @{
     Layout = "_Layout";
+    ViewData["Title"] = "FAQ answer";
 }
 
 
-    <div class="container">
-        @foreach (Faqmodel fq in Model)
-        {
-            <div class="faq-item">
-                <h2>@fq.FaqTitle</h2>
-                <p>@fq.FaqAnswer</p>
+    <div class="container py-4">
+            <div class="card shadow-sm">
+                <div class="card-body">
+                    <a asp-controller="Faq" asp-action="Faq" class="btn btn-outline-secondary mb-3">← Back to FAQ</a>
+                    @foreach (Faqmodel fq in Model)
+                    {
+                        <article class="faq-item">
+                            <h2 class="h4 mb-2">@fq.FaqTitle</h2>
+                            @if (!string.IsNullOrWhiteSpace(fq.FaqDescription))
+                            {
+                                <p class="text-muted">@fq.FaqDescription</p>
+                            }
+                            <p>@fq.FaqAnswer</p>
+                        </article>
+                    }
+                </div>
             </div>
-        }
-    </div>
+        </div>
 
     <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
     <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script>

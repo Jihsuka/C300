@@ -419,6 +419,7 @@ hr {
 
 .app-main {
     min-height: 100vh;
+    padding-top: var(--app-topbar-height);
     animation: appMainIn 260ms ease both;
 }
 
@@ -1089,8 +1090,9 @@ input[type="file"].form-control {
     }
 
     .app-main {
-        margin-left: 0;
-    }
+            margin-left: 0;
+            padding-top: 64px;
+        }
 
     .app-content {
         padding-top: 22px;

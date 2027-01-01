@@ -1,14 +1,17 @@
 ﻿@{
     Layout = "_Layout";
+    var selectedInterval = ViewData["SelectedInterval"]?.ToString() ?? "Default";
 }
 
 @section MoreScripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-labels"></script>
+    <script src="~/lib/chartjs/chart.umd.min.js"></script>
 
-    <script language="javascript">
-        $(document).ready(function () {
-            new Chart(document.getElementById("chart"), {
+    <script>
+        (function () {
+            const canvas = document.getElementById('chart');
+            if (!canvas || typeof Chart === 'undefined') return;
+
+            new Chart(canvas, {
                 type: '@ViewData["Chart"]',
                 data: {
                     labels: @Json.Serialize(ViewData["Labels"]),
@@ -25,40 +28,28 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    scales: {
-                        yAxes: [{
-                            display: true,
-                            gridLines: {
-                                display: false
-                            },
-                            ticks: {
-                                beginAtZero: true,
-                                stepSize: 1,
-                                fontColor: '#666'
-                            }
-                        }],
-                        xAxes: [{
-                            display: true,
-                            gridLines: {
-                                display: false
-                            },
-                            ticks: {
-                                fontColor: '#666'
-                            }
-                        }]
-                    },
-                    legend: {
-                        display: @ViewData["ShowLegend"]
-                            },
                     plugins: {
-                        labels: {
-                            render: 'value',
-                            fontColor: '#111'
+                        legend: {
+                            display: @((ViewData["ShowLegend"] as string) == "true" ? "true" : "false")
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                stepSize: 1,
+                                color: '#666'
+                            }
+                        },
+                        x: {
+                            ticks: {
+                                color: '#666'
+                            }
                         }
                     }
                 }
             });
-        });
+        })();
     </script>
 }
 
@@ -67,19 +58,19 @@
     <div class="card my-3">
         <div class="card-body">
             <h2 class="card-title">@ViewData["Title"]</h2>
-            @if ((string)ViewData["Title"] == "Status")
+            @if ((ViewData["Title"] as string) == "Status")
             {
                 <form asp-controller="Chart" asp-action="Status" method="post" class="mb-3">
                     <div class="form-group">
                         <label for="interval">Select an Option below:</label>
                         <select id="interval" name="interval" class="form-control" onchange="this.form.submit()" required>
-                            <option value="" selected disabled>--Pick one-</option>
-                            <option value="Default">Default</option>
-                            <option value="Monthly">Monthly</option>
-                            <option value="Quarterly">Quarterly</option>
-                            <option value="Yearly">Yearly</option>
+                            <option value="Default" selected="@(selectedInterval == "Default")">Default</option>
+                            <option value="Monthly" selected="@(selectedInterval == "Monthly")">Monthly</option>
+                            <option value="Quarterly" selected="@(selectedInterval == "Quarterly")">Quarterly</option>
+                            <option value="Yearly" selected="@(selectedInterval == "Yearly")">Yearly</option>
                         </select>
                     </div>
+                    <button type="submit" class="btn btn-primary mt-2">Update chart</button>
                 </form>
             }
             <div class="chart-container" style="position: relative; height:300px; width:100%;">

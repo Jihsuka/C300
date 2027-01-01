@@ -436,6 +436,15 @@ public class AccountController : Controller
     }
     #endregion
 
+    #region Absences (sidebar alias)
+        [Authorize(Roles = "admin, helpdesk")]
+        public async Task<IActionResult> Absences(CancellationToken ct)
+        {
+            var leaves = await _leave.GetAllAsync(ct);
+            return View("LeaveRequests", leaves);
+        }
+        #endregion
+
     #region Update LOA view
     [Authorize(Roles = "admin, helpdesk")]
     public async Task<IActionResult> UpdateLOA(string id, CancellationToken ct)

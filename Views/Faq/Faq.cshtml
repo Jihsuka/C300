@@ -2,6 +2,7 @@
 
 @{
     Layout = "_Layout";
+    ViewData["Title"] = "FAQ";
 }
 
 @if (TempData["Message"] != null)
@@ -12,30 +13,38 @@
 }
 
 
-    <div class="container">
-        <h1 class="mt-4">FAQ</h1>
-        <input type="text" id="searchInput" onkeyup="searchFAQ()" placeholder="Search by topic" class="form-control mt-4">
-        <ul id="faqList" class="list-group mt-4 faq-list">
+    <div class="container py-4">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h1 class="h3 mb-1">Frequently asked questions</h1>
+                <p class="text-muted mb-3">Search for a topic, then select a question to read the full answer.</p>
+                <input type="text" id="searchInput" onkeyup="searchFAQ()" placeholder="Search by topic" class="form-control mb-3">
+                <ul id="faqList" class="list-group list-group-flush">
 
-            @foreach (Faqmodel fq in Model)
-            {
-                <li class="list-group-item faq-item">
-                    <a href="/Faq/FaqDesc/@fq.FaqID" class="faq-link">@fq.FaqTitle</a>
-
-                    @if (User.IsInRole("admin"))
+                    @foreach (Faqmodel fq in Model)
                     {
-                        <div class="admin-actions">
-                            <a asp-controller="Faq" asp-action="Edit" asp-route-id="@fq.FaqID" class="btn btn-primary btn-sm">
-                                <i class="fas fa-pencil-alt"></i> 
-                            </a>
-                            <a asp-controller="Faq" asp-action="Delete" asp-route-id="@fq.FaqID" class="btn btn-danger btn-sm">
-                                <i class="fas fa-trash-alt"></i> 
-                            </a>
-                        </div>
+                        <li class="list-group-item faq-item">
+                            <div class="d-flex justify-content-between align-items-start gap-3">
+                                <div>
+                                    <a href="/Faq/FaqDesc/@fq.FaqID" class="faq-link fw-semibold">@fq.FaqTitle</a>
+                                </div>
+                                @if (User.IsInRole("admin"))
+                                {
+                                    <div class="admin-actions text-nowrap">
+                                        <a asp-controller="Faq" asp-action="Edit" asp-route-id="@fq.FaqID" class="btn btn-primary btn-sm">
+                                            <i class="fas fa-pencil-alt"></i>
+                                        </a>
+                                        <a asp-controller="Faq" asp-action="Delete" asp-route-id="@fq.FaqID" class="btn btn-danger btn-sm">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </a>
+                                    </div>
+                                }
+                            </div>
+                        </li>
                     }
-                </li>
-            }
-        </ul>
+                </ul>
+            </div>
+        </div>
     </div>
 
     <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script>
